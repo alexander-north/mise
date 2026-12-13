@@ -1,5 +1,7 @@
 import { Fold } from "./Motion";
 import { useState } from "react";
+import type { Session } from "./notebook";
+import { useRecovery, type Recovery } from "./recovery";
 import { z } from "zod";
 import { Copy, ClipboardCheck, ArrowRight } from "lucide-react";
 import { schema, type Recipe } from "./recipe";
@@ -17,14 +19,18 @@ JSON Schema:
   "\nWorking example:\n" +
   example;
 export function ImportRecipe({
-  text,
-  edit,
+  session,
+  initial = "",
+  path = location.pathname,
   preview,
 }: {
-  text: string;
-  edit: (s: string) => void;
-  preview: (r: Recipe, w: string[]) => void;
+  session: Session;
+  initial?: string;
+  path?: string;
+  preview: (r: Recipe, w: string[], recovery?: Recovery) => void;
 }) {
+  const work = useRecovery(session, initial, path);
+  const { value: text, set: edit } = work;
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState(false);
   const [errors, report] = useState<string[]>([]);
@@ -74,6 +80,7 @@ export function ImportRecipe({
           placeholder={'{ "schemaVersion": 1, … }'}
         />
       </label>
+      {work.notice(() => report([]))}
       <Fold>
         {text === "" && (
           <button
@@ -101,7 +108,7 @@ export function ImportRecipe({
         className="primary wide"
         onClick={() => {
           const result = readRecipe(text);
-          if (result.ok) preview(result.recipe, result.warnings);
+          if (result.ok) preview(result.recipe, result.warnings, work.recovery);
           else report(result.errors);
         }}
       >

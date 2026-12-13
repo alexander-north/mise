@@ -59,6 +59,17 @@ try {
     const request = route.request();
     const url = new URL(request.url());
     assert.equal(url.origin, origin);
+    if (url.pathname === "/auth/login") {
+      // Simulate only the return from a successful sign-in in this tab.
+      user = "newcomer";
+      return route.fulfill({
+        contentType: "text/html",
+        body:
+          "<script>location.replace(" +
+          JSON.stringify(url.searchParams.get("returnTo")) +
+          ")</script>",
+      });
+    }
     if (url.pathname.startsWith("/api/")) {
       const cookie = user
         ? sessionCookie +
@@ -103,6 +114,94 @@ try {
       ),
       true,
     );
+  const title = () =>
+    p.getByLabel("Recipe title", { exact: true }).inputValue();
+  const imported = () => p.getByLabel("Recipe JSON").inputValue();
+  await p.goto(origin + "/new");
+  await fill("Recipe title", "Unsaved recipe");
+  await p.reload();
+  assert.equal(await title(), "Unsaved recipe");
+  await p.locator(".brand").click();
+  await p.getByRole("link", { name: "New recipe" }).click();
+  assert.equal(await title(), "Unsaved recipe");
+  user = "reader";
+  await p.reload();
+  assert.equal(await title(), "");
+  user = "";
+  await p.reload();
+  assert.equal(await title(), "");
+  await fill("Recipe title", "Guest recipe");
+  await click("Account");
+  await p.getByRole("link", { name: "Sign in", exact: true }).click();
+  await p.waitForURL(origin + "/new", { waitUntil: "load" });
+  await p.locator(".profile-panel").waitFor({ state: "detached" });
+  assert.equal(user, "newcomer");
+  assert.equal(await title(), "Guest recipe");
+  await click("Discard changes");
+  await p.reload();
+  assert.equal(await title(), "");
+  user = "author";
+  await p.reload();
+  assert.equal(await title(), "Unsaved recipe");
+  await click("Discard changes");
+  await p.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Storage blocked");
+    };
+  });
+  await fill("Recipe title", "Tab only");
+  await p
+    .getByRole("alert")
+    .filter({ hasText: "Recovery unavailable" })
+    .waitFor();
+  await p.locator(".brand").click();
+  await p.getByRole("link", { name: "New recipe" }).click();
+  assert.equal(await title(), "Tab only");
+  await click("Discard changes");
+  await p.goto(origin + "/import");
+  await fill("Recipe JSON", '{"partial":');
+  await p.reload();
+  assert.equal(await imported(), '{"partial":');
+  await p.locator(".brand").click();
+  await click("Account");
+  await p.getByRole("link", { name: "Import" }).click();
+  assert.equal(await imported(), '{"partial":');
+  await click("Discard changes");
+  await p.reload();
+  assert.equal(await imported(), "");
+  user = "";
+  await p.reload();
+  await click("Try the split-oil example");
+  await click("Preview recipe");
+  await p.getByText("Unsaved preview").waitFor();
+  const preview = p.url();
+  await p.reload();
+  await click("Sign in to save");
+  await p.route(
+    "**/api/drafts/new",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: "Save unavailable" },
+      }),
+    { times: 1 },
+  );
+  await click("Save");
+  await p.getByText("Save unavailable").waitFor();
+  await p.reload();
+  await click("Save");
+  await p.waitForURL("**/draft/*");
+  await p.goto(origin + "/import");
+  assert.equal(await imported(), "");
+  await p.goto(preview);
+  await p.getByText(/This preview was local/).waitFor();
+  user = "";
+  await p.goto(origin + "/import");
+  assert.equal(await imported(), "");
+  console.log(
+    "Tab recovery, account isolation, discard, simulated sign-in and preview save passed",
+  );
+  user = "author";
   await p.goto(origin);
   await width();
   await click("Account");
@@ -183,6 +282,12 @@ try {
   await click("Add step");
   await p.getByLabel("Add ingredient to step").last().selectOption("i1");
   await p.locator(".step-use summary").last().click();
+  await p.getByLabel("Step title").last().fill("Finish");
+  await p.getByLabel("Instructions").last().fill("Use the rest.");
+  await click("Save");
+  await p.locator(".editor .error").waitFor();
+  assert.match(await p.locator(".editor .error").innerText(), /2 excess/);
+  await p.getByText(/Numbers you type in instructions stay fixed/).waitFor();
   await stepChoice.selectOption("remaining");
   await width();
   await p
@@ -193,6 +298,10 @@ try {
   await p.locator(".step").first().waitFor();
   await width();
   assert.match(await p.locator(".step").innerText(), /Cut 2 apples/);
+  const firstSaved = p.url();
+  await p.goto(origin + "/new");
+  assert.equal(await title(), "");
+  await p.goto(firstSaved);
   const visibility = p.getByRole("switch", { name: "Public recipe" });
   const expectVisibility = async (visible) => {
     await p.locator('[role=switch][aria-checked="' + visible + '"]').waitFor();
@@ -238,6 +347,8 @@ try {
     0,
   );
   await fill("Recipe title", "Revised version");
+  await p.reload();
+  assert.equal(await title(), "Revised version");
   await click("Save");
   await click("Update public version");
   await click("Cancel");

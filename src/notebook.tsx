@@ -4,7 +4,13 @@ import { recipePath } from "./paths";
 import { useState } from "react";
 import { Link } from "react-router";
 import type { Recipe } from "./recipe";
-export type Session = { signedIn: boolean; login: boolean; name?: string };
+import type { Recovery } from "./recovery";
+export type Session = {
+  workspace?: string;
+  signedIn: boolean;
+  login: boolean;
+  name?: string;
+};
 export type Draft = {
   id: string;
   revision: number;
@@ -19,6 +25,7 @@ export type Document = {
   draft?: Draft;
   source?: string;
   dirty?: boolean;
+  recovery?: Recovery;
   initialUnits?: Record<string, string>;
 };
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {

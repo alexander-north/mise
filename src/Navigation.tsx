@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { api, message, type Session, type Document } from "./notebook";
+import { beforeLogin, type Recovery } from "./recovery";
 import { Editor } from "./Editor";
 import { ImportRecipe } from "./ImportRecipe";
 export function Brand() {
@@ -26,13 +27,7 @@ export function loginHref(session: Session) {
         encodeURIComponent(location.pathname + location.search)
     : "https://mise.northstarsoftware.com";
 }
-export function Profile({
-  session,
-  beforeLogin,
-}: {
-  session: Session;
-  beforeLogin?: () => void;
-}) {
+export function Profile({ session }: { session: Session }) {
   const [open, set] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -207,9 +202,12 @@ export function Create({
   preview: (d: Document) => void;
   manual?: boolean;
 }) {
-  const [text, edit] = useState("");
-  function apply(recipe: Document["recipe"], warnings: string[]) {
-    preview({ recipe, warnings, dirty: true });
+  function apply(
+    recipe: Document["recipe"],
+    warnings: string[],
+    recovery?: Recovery,
+  ) {
+    preview({ recipe, warnings, dirty: true, recovery });
   }
   if (manual)
     return (
@@ -223,7 +221,7 @@ export function Create({
     );
   return (
     <WritingPage session={session} title="Import recipe" back="/">
-      <ImportRecipe text={text} edit={edit} preview={apply} />
+      <ImportRecipe session={session} preview={apply} />
       <Link className="back-link" to="/new">
         Enter manually
       </Link>

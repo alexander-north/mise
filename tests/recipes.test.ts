@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readRecipe } from "../src/import.ts";
 import { display } from "../src/recipe.ts";
-const sample = readFileSync("src/example.json", "utf8");
+const sample = readFileSync("src/example.json", "utf8").replaceAll(
+  "\r\n",
+  "\n",
+);
 const pad = readFileSync("src/pad-thai.json", "utf8");
 test("Validate the published demo, including ranged water and four oil allocations", () => {
   const r = readRecipe(pad);

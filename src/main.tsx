@@ -1,4 +1,13 @@
-import { useEffect, useState, useRef } from "react";
+import {
+  beforeLogin,
+  clearRecovery,
+  forgetPreview,
+  rememberPreview,
+  restorePreview,
+  resume,
+  type Recovery,
+} from "./recovery";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -134,7 +143,6 @@ function Cookbook({ doc, info, session, preview }: View) {
     hearts: info?.hearts ?? 0,
     liked: info?.liked ?? false,
   });
-  const [text, edit] = useState(source ? "" : JSON.stringify(r, null, 2));
   const [scale, resize] = useState(1);
   const [step, go] = useState(-1);
   const [list, showList] = useState(false);
@@ -143,13 +151,6 @@ function Cookbook({ doc, info, session, preview }: View) {
   const active = r.steps.findIndex((_, i) => !complete.includes(i));
   const finished = active === -1;
   const [prompt, ask] = useState("");
-  function beforeLogin() {
-    if (dirty && !draft)
-      sessionStorage.setItem(
-        "mise.pending." + location.pathname,
-        JSON.stringify(r),
-      );
-  }
   function toggleStep() {
     const undo = complete.includes(step);
     const next = undo
@@ -254,6 +255,10 @@ function Cookbook({ doc, info, session, preview }: View) {
       setDraft(d);
       return;
     }
+    if (dirty) {
+      clearRecovery(session, doc.recovery);
+      forgetPreview(session, base);
+    }
     nav(recipePath("draft", d.id, r.title), {
       replace: !copy,
       state: { warning },
@@ -292,9 +297,16 @@ function Cookbook({ doc, info, session, preview }: View) {
     focus("");
     window.scrollTo(0, 0);
   }
-  function apply(recipe: Recipe, w: string[]) {
+  function apply(recipe: Recipe, w: string[], recovery?: Recovery) {
     setAdjust(false);
-    preview({ recipe, warnings: w, draft, dirty: true, initialUnits: units });
+    preview({
+      recipe,
+      warnings: w,
+      draft,
+      dirty: true,
+      initialUnits: units,
+      recovery: recovery ?? doc.recovery,
+    });
   }
   const prefs = {
     units,
@@ -332,6 +344,7 @@ function Cookbook({ doc, info, session, preview }: View) {
             <Profile session={session} />
           </header>
           <Editor
+            origin={doc.recovery}
             source={r}
             draft={draft}
             units={units}
@@ -343,7 +356,16 @@ function Cookbook({ doc, info, session, preview }: View) {
       );
     return (
       <WritingPage session={session} title="Edit recipe JSON" back={base}>
-        <ImportRecipe text={text} edit={edit} preview={apply} />
+        <ImportRecipe
+          session={session}
+          initial={recipeJson()}
+          path={
+            draft && !dirty
+              ? "/draft/" + draft.id + "/json/" + draft.revision
+              : location.pathname
+          }
+          preview={apply}
+        />
       </WritingPage>
     );
   }
@@ -357,7 +379,7 @@ function Cookbook({ doc, info, session, preview }: View) {
               <X />
               Exit Cook mode
             </button>
-            <Profile session={session} beforeLogin={beforeLogin} />
+            <Profile session={session} />
           </div>
         ) : (
           <nav className="recipe-nav">
@@ -388,7 +410,7 @@ function Cookbook({ doc, info, session, preview }: View) {
               <Share2 />
               <span>{copied ? "Copied" : "Share"}</span>
             </button>
-            <Profile session={session} beforeLogin={beforeLogin} />
+            <Profile session={session} />
           </nav>
         )}
       </header>
@@ -755,26 +777,16 @@ function Saved({
 }
 function App() {
   const [session, setSession] = useState<Session>();
-  const previews = useRef(new Map<string, Document>());
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
-    const key = "mise.pending." + location.pathname;
-    if (location.pathname.startsWith("/preview/")) {
-      const pending = sessionStorage.getItem(key);
-      if (pending) {
-        const result = readRecipe(pending);
-        if (result.ok)
-          previews.current.set(location.pathname, {
-            recipe: result.recipe,
-            warnings: result.warnings,
-            dirty: true,
-          });
-        sessionStorage.removeItem(key);
-      }
-    }
     api<Session>("session")
-      .then(setSession)
+      .then((s) => {
+        // A stale API response without account scope must never use shared storage.
+        if (s.signedIn && !s.workspace) s.workspace = crypto.randomUUID();
+        resume(s);
+        setSession(s);
+      })
       .catch(() => setSession({ signedIn: false, login: false }));
   }, []);
   useEffect(() => {
@@ -782,14 +794,22 @@ function App() {
   }, [location.key]);
   function preview(doc: Document) {
     const path = recipePath("preview", shortId(), doc.recipe.title);
-    previews.current.set(path, doc);
-    navigate(path);
+    if (!session) return;
+    const stored = rememberPreview(session, path, doc);
+    navigate(path, {
+      state: stored
+        ? undefined
+        : {
+            warning:
+              "Recovery unavailable. Reloading or signing in will lose this preview.",
+          },
+    });
   }
   if (!session) return <div className="sheet">Opening Mise…</div>;
   const props = { session, preview };
-  const local = previews.current.get(
-    location.pathname.replace(/\/(edit|json)$/, ""),
-  );
+  const local =
+    location.pathname.startsWith("/preview/") &&
+    restorePreview(session, location.pathname.replace(/\/(edit|json)$/, ""));
   return (
     <Routes>
       <Route

@@ -732,3 +732,35 @@ main select:not(.unit-pill select) {
     grid-template-columns: 1fr;
   }
 }
+.measurements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+  min-width: 0;
+}
+.measurements legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.measurements button {
+  padding-inline: 9px;
+  font-size: 0.94rem;
+}
+.inline-controls .conversion-note {
+  display: block;
+  line-height: 1.4;
+}
+.conversion-note a,
+.editor .fine a {
+  text-decoration: underline;
+}
+@media print {
+  .manual-json,
+  .notice,
+  .profile-panel,
+  .fold:has(.adjust-box),
+  .fold:has(.inline-controls) {
+    display: none !important;
+  }
+}

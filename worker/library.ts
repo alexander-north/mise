@@ -103,6 +103,14 @@ library.on(["GET", "PUT"], "/info/:kind/:id", async (c) => {
   const key = row.key;
   if (c.req.method === "PUT") {
     const data = await c.req.json().catch(() => null);
+    if (z.strictObject({ reset: z.literal(true) }).safeParse(data).success) {
+      await c.env.DB.prepare(
+        "DELETE FROM unit_choices WHERE reader=? AND recipe_key=?",
+      )
+        .bind(reader, key)
+        .run();
+      return c.json({ ok: true });
+    }
     const group = z
       .strictObject({ units: z.record(z.string().max(40), z.string().max(32)) })
       .safeParse(data);

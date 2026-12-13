@@ -68,7 +68,7 @@ import { JumpBar } from "./StepTracker";
 import { Ingredients, Instructions } from "./Ingredients";
 import { Home } from "./Home";
 import { readRecipe, limit } from "./import";
-import type { Units } from "./units";
+import { preset, type Units } from "./units";
 import demoData from "./pad-thai.json";
 import "./style.css";
 import "./review.css";
@@ -196,6 +196,23 @@ function Cookbook({ doc, info, session, preview }: View) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
+  }
+  async function changeUnits(system: "metric" | "customary" | "author") {
+    if (saving) return;
+    const next = system === "author" ? {} : preset(r.ingredients, system);
+    fail("");
+    working(true);
+    try {
+      if (session.signedIn && scope && !dirty)
+        await put(system === "author" ? { reset: true } : { units: next });
+      else if (key && !session.signedIn)
+        localStorage.setItem(key, JSON.stringify(next));
+      setUnits(next);
+    } catch (e) {
+      fail("Couldn’t change the units. " + message(e));
+    } finally {
+      working(false);
+    }
   }
   async function unit(i: Ingredient, target: string) {
     if (saving) return;
@@ -661,8 +678,33 @@ function Cookbook({ doc, info, session, preview }: View) {
                   <X />
                 </button>
               </div>
+              <fieldset className="measurements" disabled={saving}>
+                <legend>Recipe units</legend>
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => changeUnits("metric")}
+                >
+                  Metric
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => changeUnits("customary")}
+                >
+                  US customary
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => changeUnits("author")}
+                >
+                  Author defaults
+                </button>
+              </fieldset>
               <Adjust
-                key={scale}
+                units={units}
+                key={scale + JSON.stringify(units)}
                 r={r}
                 scale={scale}
                 apply={(v) => {

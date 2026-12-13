@@ -1,13 +1,16 @@
 import { Fold } from "./Motion";
+import { conversion, type Units } from "./units";
 import { useState } from "react";
 import { fmt, yieldText, type Recipe } from "./recipe";
 export const batchOnly = (r: Recipe) =>
   r.yield.amount === 1 && !r.yield.max && /\bbatch$/i.test(r.yield.unit);
 export function Adjust({
+  units,
   r,
   scale,
   apply,
 }: {
+  units: Units;
   r: Recipe;
   scale: number;
   apply: (v: number) => void;
@@ -17,7 +20,16 @@ export function Adjust({
   );
   const [id, pick] = useState(choices[0]?.id ?? "");
   const ing = choices.find((i) => i.id === id);
-  const base = id === "@yield" ? r.yield.amount : Number(ing?.amount ?? 1);
+  function amountOf(key: string) {
+    const i = choices.find((i) => i.id === key);
+    return key === "@yield"
+      ? r.yield.amount
+      : i
+        ? Number(i.amount) * conversion(i, units[i.id]).multiple
+        : 1;
+  }
+  const base = amountOf(id);
+  const unit = ing ? conversion(ing, units[ing.id]).unit : "";
   const [value, set] = useState(fmt(base * scale));
   const ratio = value === fmt(base * scale) ? scale : Number(value) / base;
   const valid = ratio >= 0.001 && ratio <= 100;
@@ -34,15 +46,7 @@ export function Adjust({
           value={id}
           onChange={(e) => {
             pick(e.target.value);
-            set(
-              fmt(
-                (e.target.value === "@yield"
-                  ? r.yield.amount
-                  : Number(
-                      choices.find((i) => i.id === e.target.value)?.amount ?? 1,
-                    )) * scale,
-              ),
-            );
+            set(fmt(amountOf(e.target.value) * scale));
           }}
         >
           <option value="">Batch multiplier</option>
@@ -62,7 +66,7 @@ export function Adjust({
           : ing
             ? "Amount on hand"
             : "Multiplier"}{" "}
-        {ing?.unit ? "(" + ing.unit + ")" : ""}
+        {unit ? "(" + unit + ")" : ""}
         <input
           required
           type="number"
@@ -107,7 +111,7 @@ export function Adjust({
                         key={n}
                         onClick={() => {
                           pick(i.id);
-                          set(String(n));
+                          set(String(n * conversion(i, units[i.id]).multiple));
                         }}
                       >
                         {n} · {yieldText(r, n / Number(i.amount))}

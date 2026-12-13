@@ -438,6 +438,16 @@ try {
   await click("Public recipes");
   await p.getByText("Caramelized Pad Thai").click();
   await width();
+  await click("Adjust");
+  await click("US customary");
+  await p.locator(".ingredient").first().getByText("7.76 oz").waitFor();
+  await width();
+  await p.reload();
+  await p.locator(".ingredient").first().getByText("7.76 oz").waitFor();
+  await click("Adjust");
+  await click("Author defaults");
+  await p.locator(".ingredient").first().getByText("220 g").waitFor();
+  await click("Close adjustment");
   await p.locator(".check-item").filter({ hasText: "Neutral oil" }).click();
   assert.equal(await p.locator(".step:has(mark)").count(), 4);
   await p.locator(".amount").first().click();

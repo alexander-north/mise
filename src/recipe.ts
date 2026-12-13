@@ -44,6 +44,7 @@ export const schema = z.strictObject({
         name: label,
         amount,
         unit: z.string().max(32),
+        displayUnit: z.string().min(1).max(32).optional(),
         scaling: z.enum(["linear", "whole", "fixed"]),
         max: quantity.optional(),
         note: label.optional(),
@@ -81,10 +82,10 @@ export function display(
   const { amount, max } = u ?? i;
   if (typeof amount !== "number")
     return amount === "unknown" ? "amount unknown" : amount;
-  const { unit, multiple } = conversion(i, target);
+  const { unit, multiple, estimated } = conversion(i, target);
   const factor = (i.scaling === "fixed" ? 1 : scale) * multiple;
   return (
-    (i.approximate ? "≈" : "") +
+    (i.approximate || estimated ? "≈" : "") +
     fmt(amount * factor) +
     (max ? "–" + fmt(max * factor) : "") +
     (unit ? " " + unit : "")

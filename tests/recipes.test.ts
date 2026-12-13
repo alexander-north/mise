@@ -110,3 +110,31 @@ test("Source URLs are optional web links without embedded credentials", () => {
   ])
     assert.equal(read(url), false);
 });
+import { available, preset } from "../src/units.ts";
+test("author defaults, explicit overrides and preparation-specific equivalences", () => {
+  const i = {
+    id: "flour",
+    amount: 120,
+    unit: "g",
+    name: "All-purpose flour",
+    scaling: "linear",
+    displayUnit: "US cup",
+  } as const;
+  assert.equal(display(i, 1), "≈1 US cup");
+  assert.equal(display(i, 2, { ingredient: i.id, amount: 60 }), "≈1 US cup");
+  assert.equal(display(i, 2, undefined, "g"), "240 g");
+  assert.equal(
+    display({ ...i, unit: "US cup", amount: 1 }, 1, undefined, "g"),
+    "≈120 g",
+  );
+  assert.equal(display({ ...i, note: "packed" }, 1), "120 g");
+  assert.deepEqual(available({ ...i, unit: "cup" }), []);
+  assert.equal(preset([i], "metric").flour, "mL");
+  assert.equal(
+    display({ ...i, name: "Granulated white sugar", amount: 198 }, 1),
+    "≈1 US cup",
+  );
+  const r = JSON.parse(sample);
+  r.ingredients[0].displayUnit = "invalid";
+  assert.equal(readRecipe(JSON.stringify(r)).ok, false);
+});

@@ -1,3 +1,4 @@
+import { available, equivalent, chart } from "./units";
 import { Fold, AutoHeight } from "./Motion";
 import { useRef, useState } from "react";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
@@ -26,6 +27,8 @@ const measures = [
   "tbsp",
   "cup",
   "US cup",
+  "US tsp",
+  "US tbsp",
   "US fl oz",
   "pinch",
   "dash",
@@ -594,7 +597,12 @@ export function Editor({
                           max: fields.max,
                         });
                     }
-                    Object.assign(r.ingredients[n], fields);
+                    const changed = Object.assign(r.ingredients[n], fields);
+                    if (
+                      changed.displayUnit &&
+                      !available(changed).includes(changed.displayUnit)
+                    )
+                      delete changed.displayUnit;
                   });
                 }
                 return (
@@ -626,6 +634,32 @@ export function Editor({
                         })
                       }
                     />
+                    {available(i).length > 0 && (
+                      <label>
+                        Display unit
+                        <select
+                          value={i.displayUnit ?? ""}
+                          onChange={(e) =>
+                            patch({ displayUnit: e.target.value || undefined })
+                          }
+                        >
+                          <option value="">Original ({i.unit})</option>
+                          {available(i)
+                            .filter((u) => u !== i.unit)
+                            .map((u) => (
+                              <option key={u}>{u}</option>
+                            ))}
+                        </select>
+                      </label>
+                    )}
+                    {available(i).length > 0 && equivalent(i) && (
+                      <p className="fine">
+                        Approximate ·{" "}
+                        <a href={chart} target="_blank" rel="noreferrer">
+                          1 US cup ≈ {equivalent(i)} g
+                        </a>
+                      </p>
+                    )}
                     {typeof i.amount === "number" && (
                       <>
                         <label>

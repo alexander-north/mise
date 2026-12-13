@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
   Link,
+  Navigate,
   Routes,
   Route,
   useLocation,
@@ -23,6 +24,7 @@ import {
   ExternalLink,
   Pencil,
   Copy,
+  FileJson,
 } from "lucide-react";
 import { schema, fmt, yieldText, type Recipe, type Ingredient } from "./recipe";
 import { demoId, demoByline, pathId, recipePath, shortId } from "./paths";
@@ -41,7 +43,7 @@ import { Brand, Profile, WritingPage, Create, loginHref } from "./Navigation";
 import { JumpBar } from "./StepTracker";
 import { Ingredients, Instructions } from "./Ingredients";
 import { Home } from "./Home";
-import { readRecipe } from "./import";
+import { readRecipe, limit } from "./import";
 import type { Units } from "./units";
 import demoData from "./pad-thai.json";
 import "./style.css";
@@ -87,6 +89,28 @@ function Cookbook({ doc, info, session, preview }: View) {
   const [saving, working] = useState(false);
   const [status, tell] = useState("");
   const [error, fail] = useState(location.state?.warning ?? "");
+  function recipeJson() {
+    const pretty = JSON.stringify(r, null, 2);
+    return new TextEncoder().encode(pretty).length <= limit
+      ? pretty
+      : JSON.stringify(r);
+  }
+  const [clipboard, setClipboard] = useState<"ready" | "copied" | "manual">(
+    "ready",
+  );
+  useEffect(() => {
+    if (clipboard !== "copied") return;
+    const timer = setTimeout(() => setClipboard("ready"), 2400);
+    return () => clearTimeout(timer);
+  }, [clipboard]);
+  async function copyJson() {
+    try {
+      await navigator.clipboard.writeText(recipeJson());
+      setClipboard("copied");
+    } catch {
+      setClipboard("manual");
+    }
+  }
   const [copied, copyLabel] = useState(false);
   const [social, setSocial] = useState({
     hearts: info?.hearts ?? 0,
@@ -212,7 +236,9 @@ function Cookbook({ doc, info, session, preview }: View) {
   }
   async function copy() {
     if (!session.signedIn) {
-      ask("Sign in, then choose Make a private copy to save it in My recipes.");
+      ask(
+        "Sign in, then choose Make a personal copy to save it in My recipes.",
+      );
       return;
     }
     if (copying) return;
@@ -269,26 +295,20 @@ function Cookbook({ doc, info, session, preview }: View) {
     : draft
       ? "You" + (session.name ? " · " + session.name : "")
       : "You · unsaved";
-  function startEdit() {
-    const dest =
-      source && info?.ownerDraft
-        ? recipePath("draft", info.ownerDraft, r.title)
-        : base;
-    nav(dest + "/edit");
-  }
+  const editPath = source
+    ? info?.ownerDraft && recipePath("draft", info.ownerDraft, r.title)
+    : base;
   if (mode === "edit" || mode === "json") {
+    if (source)
+      return (
+        <Navigate replace to={editPath ? editPath + "/" + mode : publicPath} />
+      );
     return (
       <WritingPage
         session={session}
         title={mode === "edit" ? "Edit recipe" : "Edit recipe JSON"}
         back={base}
       >
-        {source && (
-          <p className="fine">
-            Your edits open as a private preview. The original will stay
-            unchanged.
-          </p>
-        )}
         {mode === "edit" ? (
           <Editor source={r} apply={apply} />
         ) : (
@@ -316,6 +336,18 @@ function Cookbook({ doc, info, session, preview }: View) {
               <span>Print</span>
             </button>
             <button
+              className="copy-json"
+              title="Copy JSON"
+              aria-label="Copy JSON"
+              onClick={copyJson}
+            >
+              {clipboard === "copied" ? <Check /> : <FileJson />}
+            </button>
+            <span className="sr-only" role="status">
+              {clipboard === "copied" ? "Recipe JSON copied" : ""}
+            </span>
+
+            <button
               aria-label="Share link"
               onClick={() => {
                 if (publicPath || (draft && !dirty)) share();
@@ -332,6 +364,22 @@ function Cookbook({ doc, info, session, preview }: View) {
           </nav>
         )}
       </header>
+      {!cooking && clipboard === "manual" && (
+        <div className="manual-json">
+          <label>
+            Clipboard unavailable. Copy the recipe JSON below.
+            <textarea
+              readOnly
+              autoFocus
+              onFocus={(e) => e.target.select()}
+              value={recipeJson()}
+            />
+          </label>
+          <button className="outline" onClick={() => setClipboard("ready")}>
+            Close
+          </button>
+        </div>
+      )}
       {prompt && (
         <p className="notice" role="status">
           {prompt}{" "}
@@ -447,7 +495,7 @@ function Cookbook({ doc, info, session, preview }: View) {
                 : dirty
                   ? "Private preview · Unsaved"
                   : location.state?.copy
-                    ? "Your private copy · Saved"
+                    ? "Your personal copy · Saved privately"
                     : draft?.slug
                       ? "Your recipe"
                       : "Your private draft"}
@@ -533,10 +581,24 @@ function Cookbook({ doc, info, session, preview }: View) {
             </button>
           </div>
           <div className="start">
-            <button className="outline" onClick={startEdit}>
-              <Pencil />
-              Edit
-            </button>
+            {editPath ? (
+              <button
+                className="outline"
+                onClick={() => nav(editPath + "/edit")}
+              >
+                <Pencil />
+                Edit
+              </button>
+            ) : (
+              <button
+                className="outline personal-copy"
+                disabled={copying}
+                onClick={copy}
+              >
+                <Copy />
+                {copying ? "Saving copy…" : "Make a personal copy"}
+              </button>
+            )}
             <button
               className="primary"
               onClick={() => change(finished ? 0 : active)}
@@ -570,12 +632,6 @@ function Cookbook({ doc, info, session, preview }: View) {
             />
           </section>
         )}
-        {source && (
-          <button className="copy-action" disabled={copying} onClick={copy}>
-            <Copy />
-            {copying ? "Saving copy…" : "Make a private copy"}
-          </button>
-        )}
         <div className="spread">
           <section>
             <h2>Ingredients</h2>
@@ -598,20 +654,11 @@ function Cookbook({ doc, info, session, preview }: View) {
             ))}
           </section>
         </div>
-        <div className="extras">
-          {!source && (
+        {!source && (
+          <div className="extras">
             <button onClick={() => nav(base + "/json")}>Edit JSON</button>
-          )}
-          <a
-            download="mise-recipe.json"
-            href={
-              "data:application/json;charset=utf-8," +
-              encodeURIComponent(JSON.stringify(r, null, 2))
-            }
-          >
-            Export original JSON
-          </a>
-        </div>
+          </div>
+        )}
       </article>
     </main>
   );

@@ -118,7 +118,7 @@ export function Home({ session }: { session: Session }) {
                 <>
                   <h2>Start your collection</h2>
                   <p>
-                    Create a recipe, import JSON or make a private copy from
+                    Create a recipe, import JSON or make a personal copy from
                     Public recipes.
                   </p>
                   <Link className="back-link" to="/?view=public">

@@ -574,10 +574,7 @@ summary {
   padding: 20px 0;
   flex-wrap: wrap;
 }
-.extras a {
-  font-weight: 600;
-  text-decoration: underline;
-}
+
 @media print {
   .extras {
     display: none;

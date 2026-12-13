@@ -142,7 +142,14 @@ try {
     "https://example.org/kitchen",
   );
   console.log("Manual entry, private save and publication passed");
+  await p.goto(origin + href);
   await click("Edit");
+  await p.locator(".editor").waitFor();
+  assert.equal(p.url(), draft + "/edit");
+  assert.equal(
+    await p.getByRole("button", { name: "Make a personal copy" }).count(),
+    0,
+  );
   await fill("Recipe title", "Revised version");
   await click("Preview changes");
   await click("Save private draft");
@@ -161,8 +168,29 @@ try {
   assert.match(await p.locator(".byline").innerText(), /author Cook/);
   await click("Give heart");
   await p.locator(".heart[aria-pressed=true]").waitFor();
-  await click("Make a private copy");
-  await p.getByText(/Your private copy/).waitFor();
+  for (const suffix of ["", "/edit", "/json"]) {
+    await p.goto(origin + href + suffix);
+    await p.getByRole("button", { name: "Make a personal copy" }).waitFor();
+    assert.equal(p.url(), origin + href);
+    assert.equal(
+      await p.getByRole("button", { name: "Edit", exact: true }).count(),
+      0,
+    );
+    assert.equal(await p.locator(".editor,.import,a[download]").count(), 0);
+  }
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await click("Copy JSON");
+  const copied = JSON.parse(
+    await p.evaluate(() => navigator.clipboard.readText()),
+  );
+  assert.equal(copied.title, "Kitchen test");
+  assert.equal(copied.schemaVersion, 1);
+  assert.ok(!("owner" in copied));
+  await click("Make a personal copy");
+  await p.getByText(/Your personal copy/).waitFor();
+  console.log(
+    "Owner and reader controls, direct edit routes, clipboard and personal copy passed",
+  );
   assert.match(await p.locator(".byline").innerText(), /reader Cook/);
   await p.reload();
   await p.locator(".actions").waitFor();

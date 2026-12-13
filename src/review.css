@@ -126,15 +126,6 @@
 .paper-only {
   display: none;
 }
-.copy-action {
-  margin: 9px 0 0;
-  padding: 0 2px;
-  min-height: 42px;
-  font-size: 0.95rem;
-}
-.copy-action + .spread {
-  padding-top: 20px;
-}
 .ingredient {
   display: flex;
   align-items: center;
@@ -353,12 +344,6 @@ mark .unit-pill {
   .start .primary svg:last-child {
     margin-left: 3px;
   }
-  .copy-action {
-    margin-top: 6px;
-  }
-  .copy-action + .spread {
-    padding-top: 13px;
-  }
   .byline {
     margin-top: -10px;
     gap: 8px;
@@ -369,9 +354,6 @@ mark .unit-pill {
   .recipe-nav button {
     padding: 0 8px;
     gap: 6px;
-  }
-  .recipe-nav button:nth-child(2) {
-    min-width: 40px;
   }
 }
 @media (max-width: 420px) {
@@ -412,7 +394,6 @@ mark .unit-pill {
   .byline,
   .tools .start,
   .resize select,
-  .copy-action,
   .amount svg,
   .notice,
   .inline-controls {
@@ -448,9 +429,6 @@ mark .unit-pill {
   .check-item[aria-pressed="true"] .box {
     background: none;
   }
-  .copy-action + .spread {
-    padding-top: 7pt;
-  }
   mark {
     background: none;
   }
@@ -467,6 +445,7 @@ html:has(.cook) {
   min-width: 44px;
   min-height: 44px;
 }
+.recipe-nav > .copy-json,
 .profile > button {
   border: 1px solid #c9cfc1;
   border-radius: 50%;
@@ -751,5 +730,51 @@ main select:not(.unit-pill select) {
   }
   .profile {
     display: none;
+  }
+}
+
+.manual-json {
+  margin-block: 16px;
+  max-width: 700px;
+}
+.manual-json textarea {
+  min-height: 9rem;
+}
+@media print {
+  .manual-json {
+    display: none;
+  }
+}
+.tools:has(.personal-copy) {
+  flex-wrap: wrap;
+}
+.tools:has(.personal-copy) .resize {
+  flex-wrap: wrap;
+}
+@media (max-width: 500px) {
+  .start:has(.personal-copy) button {
+    padding-inline: 8px;
+    font-size: 0.94rem;
+  }
+  .start:has(.personal-copy) svg {
+    display: none;
+  }
+  .tools .start:has(.personal-copy) {
+    gap: 8px;
+  }
+}
+@media (max-width: 380px) {
+  .recipe-nav button span {
+    display: none;
+  }
+  .start:has(.personal-copy) button {
+    font-size: 0.9rem;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 340px) {
+  .tools .start:has(.personal-copy) {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 }

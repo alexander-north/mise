@@ -58,6 +58,20 @@ app.get("/api/session", async (c) => {
   const user = await createAuthClient(c.env).getSession(c.req.raw);
   return c.json({
     signedIn: !!user,
+    // Stable across display-name changes without returning the identity subject.
+    workspace: user
+      ? Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest(
+              "SHA-256",
+              new TextEncoder().encode(
+                JSON.stringify(["mise.work", user.issuer, user.sub]),
+              ),
+            ),
+          ),
+          (byte) => byte.toString(16).padStart(2, "0"),
+        ).join("")
+      : undefined,
     login: true,
     name: user
       ? await authorName(

@@ -4,6 +4,12 @@ import { Link, useNavigate } from "react-router";
 import { readRecipe } from "./import";
 import { display, type Recipe, type Ingredient, type Step } from "./recipe";
 import { recipePath } from "./paths";
+import {
+  useRecovery,
+  clearRecovery,
+  forgetPreview,
+  type Recovery,
+} from "./recovery";
 import { message, saveDraft, type Draft, type Session } from "./notebook";
 
 type Use = Step["uses"][number];
@@ -385,16 +391,25 @@ export function Editor({
   session,
   units,
   apply,
+  origin,
 }: {
+  origin?: Recovery;
   source?: Recipe;
   draft?: Draft;
   back: string;
   session: Session;
   units?: Record<string, string>;
-  apply: (r: Recipe, w: string[]) => void;
+  apply: (r: Recipe, w: string[], recovery?: Recovery) => void;
 }) {
   const navigate = useNavigate();
-  const [recipe, set] = useState(() => structuredClone(source ?? empty()));
+  const work = useRecovery(
+    session,
+    source ?? empty(),
+    draft && !back.startsWith("/preview/")
+      ? "/draft/" + draft.id + "/edit/" + draft.revision
+      : location.pathname,
+  );
+  const { value: recipe, set } = work;
   const [errors, report] = useState<string[]>([]);
   const [busy, wait] = useState(false);
   const [next, increment] = useState(2);
@@ -416,12 +431,15 @@ export function Editor({
       return;
     }
     if (!session.signedIn) {
-      apply(result.recipe, result.warnings);
+      apply(result.recipe, result.warnings, work.recovery ?? origin);
       return;
     }
     wait(true);
     try {
       const { saved, warning } = await saveDraft(result.recipe, draft, units);
+      clearRecovery(session, work.recovery);
+      clearRecovery(session, origin);
+      forgetPreview(session, back);
       navigate(recipePath("draft", saved.id, result.recipe.title), {
         replace: true,
         state: { warning },
@@ -517,13 +535,17 @@ export function Editor({
           </div>
           <div className="start">
             <Link className="back-link" to={back}>
-              Cancel
+              Back
             </Link>
             <button className="primary">
               {busy ? "Saving…" : session.signedIn ? "Save" : "Preview"}
             </button>
           </div>
         </div>
+        {work.notice(() => {
+          report([]);
+          updateKeys((source ?? empty()).steps.map(() => crypto.randomUUID()));
+        })}
         {draft?.slug && (
           <p className="fine">
             Save your edits here, then update the public version when ready.
@@ -660,6 +682,11 @@ export function Editor({
           </section>
           <section>
             <h2>Method</h2>
+            <p className="fine">
+              Numbers you type in instructions stay fixed, including times and
+              temperatures. Add an ingredient to the step and choose “Insert
+              amount in instructions” to scale its quantity with the batch.
+            </p>
             {recipe.steps.map((s, n) => (
               <StepEditor
                 key={keys[n]}

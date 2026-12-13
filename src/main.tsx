@@ -1,6 +1,31 @@
-import { UnitsPanel } from "./UnitsPanel";
-import { available, type Units } from "./units";
-import { Editor } from "./Editor";
+import { useEffect, useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BrowserRouter,
+  Link,
+  Routes,
+  Route,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChefHat,
+  Heart,
+  ListChecks,
+  Printer,
+  Share2,
+  SlidersHorizontal,
+  UserRound,
+  X,
+  ExternalLink,
+  Pencil,
+  Copy,
+} from "lucide-react";
+import { schema, fmt, yieldText, type Recipe, type Ingredient } from "./recipe";
+import { demoId, demoByline, pathId, recipePath, shortId } from "./paths";
 import {
   api,
   Notebook,
@@ -10,253 +35,77 @@ import {
   type Draft,
   type Document,
 } from "./notebook";
-import { readRecipe } from "./import";
-import { useState, useRef, useEffect, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
-import {
-  BrowserRouter,
-  Routes,
-  Route,
-  Link,
-  useNavigate,
-  useLocation,
-  useParams,
-} from "react-router";
+import { Adjust, batchOnly } from "./Adjust";
+import { Editor } from "./Editor";
 import { ImportRecipe } from "./ImportRecipe";
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  ChefHat,
-  Check,
-  Printer,
-  SlidersHorizontal,
-  X,
-  ListChecks,
-  ClipboardPaste,
-  UserRound,
-} from "lucide-react";
-import {
-  schema,
-  fmt,
-  display,
-  yieldText,
-  type Step,
-  type Recipe,
-} from "./recipe";
-import padThai from "./pad-thai.json";
+import { Modal } from "./Modal";
+import { Ingredients, Instructions } from "./Ingredients";
+import { Home, Brand } from "./Home";
+import { readRecipe } from "./import";
+import type { Units } from "./units";
+import demoData from "./pad-thai.json";
 import "./style.css";
-const demo = schema.parse(padThai);
-function Modal({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
-  return (
-    <dialog
-      aria-label={title}
-      ref={ref}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-    >
-      <div className="sheet">
-        <div className="row">
-          <h2>{title}</h2>
-          <button className="icon" onClick={close} aria-label="Close">
-            <X />
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
-  );
-}
-function Instructions({
-  r,
-  s,
-  scale,
-  units,
-}: {
-  r: Recipe;
-  s: Step;
-  scale: number;
+import "./review.css";
+
+const demo = schema.parse(demoData);
+type Info = {
+  byline?: string;
+  ownerDraft?: string;
   units: Units;
-}) {
-  const separate = s.uses.filter(
-    (u) => !s.text.includes("{" + u.ingredient + "}"),
-  );
-  return (
-    <p>
-      {separate.map((u) => {
-        const i = r.ingredients.find((i) => i.id === u.ingredient)!;
-        return (
-          <strong className="separate" key={i.id}>
-            {display(i, scale, u, units[i.id])} {i.name}
-          </strong>
-        );
-      })}
-      {s.text.split(/(\{[a-z0-9_-]+\})/).map((part, k) => {
-        const use = s.uses.find((u) => "{" + u.ingredient + "}" === part);
-        const i = r.ingredients.find((i) => i.id === use?.ingredient);
-        return i && use ? (
-          <strong key={k}>{display(i, scale, use, units[i.id])}</strong>
-        ) : (
-          part
-        );
-      })}
-    </p>
-  );
-}
-function Adjust({
-  r,
-  scale,
-  apply,
+  hearts: number;
+  liked: boolean;
+};
+type Actions = { session: Session; preview: (d: Document) => void };
+type View = Actions & { doc: Document; info?: Info };
+function JumpBar({
+  step,
+  total,
+  change,
 }: {
-  r: Recipe;
-  scale: number;
-  apply: (v: number) => void;
+  step: number;
+  total: number;
+  change: (n: number) => void;
 }) {
-  const choices = r.ingredients.filter(
-    (i) => typeof i.amount === "number" && !i.max && i.scaling !== "fixed",
-  );
-  const [id, pick] = useState(choices[0]?.id ?? "");
-  const ing = choices.find((i) => i.id === id);
-  const base = id === "@yield" ? r.yield.amount : Number(ing?.amount ?? 1);
-  const [value, set] = useState(fmt(base * scale));
-  const ratio = Number(value) / base;
-  const valid = ratio >= 0.001 && ratio <= 100;
+  const active = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [step]);
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (valid) apply(ratio);
-      }}
-    >
-      <label>
-        Scale by
-        <select
-          value={id}
-          onChange={(e) => {
-            pick(e.target.value);
-            set(
-              fmt(
-                (e.target.value === "@yield"
-                  ? r.yield.amount
-                  : Number(
-                      choices.find((i) => i.id === e.target.value)?.amount ?? 1,
-                    )) * scale,
-              ),
-            );
-          }}
+    <div className="jump" role="group" aria-label="Jump to step">
+      {Array.from({ length: total }, (_, n) => (
+        <button
+          aria-label={"Go to step " + (n + 1)}
+          key={n}
+          ref={step === n ? active : null}
+          className={n < step ? "past" : ""}
+          aria-current={step === n ? "step" : undefined}
+          onClick={() => change(n)}
         >
-          <option value="">Batch multiplier</option>
-          <option value="@yield">Yield ({r.yield.unit})</option>
-          {choices.map((i) => (
-            <option key={i.id} value={i.id}>
-              {i.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {id === "@yield"
-          ? "Desired yield"
-          : ing
-            ? "Amount on hand"
-            : "Multiplier"}{" "}
-        {ing?.unit ? "(" + ing.unit + ")" : ""}
-        <input
-          required
-          type="number"
-          step="any"
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-      <p role="status">
-        {valid
-          ? "Makes " +
-            yieldText(r, ratio) +
-            " · " +
-            fmt(ratio * 100) +
-            "% of original"
-          : "Choose between 0.001× and 100×."}
-      </p>
-      {valid &&
-        choices
-          .filter(
-            (i) =>
-              i.scaling === "whole" &&
-              Math.abs(
-                Number(i.amount) * ratio - Math.round(Number(i.amount) * ratio),
-              ) > 1e-8,
-          )
-          .map((i) => {
-            const count = Number(i.amount) * ratio;
-            return (
-              <div key={i.id}>
-                <p>
-                  {i.name} · {fmt(count)} at this size
-                </p>
-                {[Math.floor(count), Math.ceil(count)]
-                  .filter((x) => x > 0 && x / Number(i.amount) <= 100)
-                  .map((n) => (
-                    <button
-                      type="button"
-                      key={n}
-                      onClick={() => {
-                        pick(i.id);
-                        set(String(n));
-                      }}
-                    >
-                      {n} · {yieldText(r, n / Number(i.amount))}
-                    </button>
-                  ))}
-              </div>
-            );
-          })}
-      <button className="primary wide" disabled={!valid}>
-        Apply batch
-      </button>
-    </form>
+          {n + 1}
+        </button>
+      ))}
+    </div>
   );
 }
-function Cookbook({
-  doc,
-  session,
-  preview,
-  update,
-}: {
-  doc: Document;
-  session: Session;
-  preview: (doc: Document) => void;
-  update: (d: Draft) => void;
-}) {
-  const { recipe: r, warnings } = doc;
-  const [text, edit] = useState(
-    doc.source || r === demo ? "" : JSON.stringify(r, null, 2),
-  );
-  const editable = !doc.source && r !== demo;
+
+function Cookbook({ doc, info, session, preview }: View) {
+  const nav = useNavigate(),
+    location = useLocation();
+  const { recipe: r, draft, source, dirty, warnings } = doc;
+  const scope = source ? "r/" + source : draft ? "draft/" + draft.id : "";
+  const publicId = source ?? draft?.slug;
+  const publicPath = publicId
+    ? recipePath("r", publicId, draft?.publishedTitle ?? r.title)
+    : "";
   const key =
-    r === demo
+    source === demoId
       ? "mise.units.pad-thai.4"
-      : doc.source
-        ? "mise.units." + doc.source
+      : source
+        ? "mise.units." + source
         : "";
   const [units, setUnits] = useState<Units>(() => {
+    if (doc.initialUnits) return doc.initialUnits;
+    if (session.signedIn) return info?.units ?? {};
     try {
       const u = key && JSON.parse(localStorage.getItem(key) ?? "{}");
       return u && typeof u === "object" ? u : {};
@@ -264,112 +113,254 @@ function Cookbook({
       return {};
     }
   });
-  function saveUnits(u: Units) {
-    setUnits(u);
-    try {
-      if (key) localStorage.setItem(key, JSON.stringify(u));
-    } catch {
-      /* Private mode may disable storage. */
-    }
-    show("");
-  }
+  const [saving, working] = useState(false);
+  const [status, tell] = useState("");
+  const [error, fail] = useState(location.state?.warning ?? "");
+  const [copied, copyLabel] = useState(false);
+  const [social, setSocial] = useState({
+    hearts: info?.hearts ?? 0,
+    liked: info?.liked ?? false,
+  });
+  const [text, edit] = useState(source ? "" : JSON.stringify(r, null, 2));
   const [scale, resize] = useState(1);
   const [step, go] = useState(-1);
-  const [modal, show] = useState("");
+  const [list, showList] = useState(false);
+  const [modal, show] = useState(
+    location.state?.edit && !source ? "Edit recipe" : "",
+  );
   const [done, check] = useState<string[]>([]);
+  const [hover, focus] = useState("");
+  const [copying, startCopy] = useState(false);
   const cooking = step >= 0;
   const current = r.steps[step];
-  const change = (i: number) => {
+  const label = batchOnly(r) ? fmt(scale) + "× batch" : yieldText(r, scale);
+  const multipliers = Array.from(
+    new Set([
+      0.25,
+      0.5,
+      0.75,
+      1,
+      1.25,
+      1.5,
+      1.75,
+      2,
+      2.5,
+      3,
+      4,
+      5,
+      6,
+      8,
+      10,
+      scale,
+    ]),
+  ).sort((a, b) => a - b);
+  async function put<T>(data: unknown) {
+    return api<T>("info/" + scope, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  }
+  async function unit(i: Ingredient, target: string) {
+    if (saving) return;
+    const next = { ...units, [i.id]: target };
+    fail("");
+    working(true);
+    try {
+      if (session.signedIn && scope && !dirty)
+        await put({ ingredient: i.id, unit: target });
+      else if (key && !session.signedIn)
+        localStorage.setItem(key, JSON.stringify(next));
+      setUnits(next);
+    } catch (e) {
+      fail("Couldn’t save that unit. " + message(e));
+    } finally {
+      working(false);
+    }
+  }
+  async function heart() {
+    if (!session.signedIn) {
+      show("Sign in to heart");
+      return;
+    }
+    working(true);
+    fail("");
+    try {
+      setSocial(await put<Info>({ heart: !social.liked }));
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      working(false);
+    }
+  }
+  async function share() {
+    const link = window.location.origin + (publicPath || location.pathname);
+    try {
+      await navigator.clipboard.writeText(link);
+      copyLabel(true);
+      tell(
+        publicPath
+          ? "Public link copied"
+          : "Private link copied. Only you can open it.",
+      );
+      setTimeout(() => {
+        copyLabel(false);
+        tell("");
+      }, 3500);
+    } catch {
+      tell("Copy this link: " + link);
+    }
+  }
+  function update(d: Draft, copy = false, warning = "") {
+    nav(recipePath("draft", d.id, r.title), {
+      replace: !copy,
+      state: { copy, warning },
+    });
+  }
+  async function copy() {
+    if (!session.signedIn) {
+      show("Sign in to copy");
+      return;
+    }
+    if (copying) return;
+    startCopy(true);
+    fail("");
+    try {
+      const saved = await api<Draft>("drafts/new", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(r),
+      });
+      update(saved, true);
+    } catch (e) {
+      startCopy(false);
+      fail(message(e));
+    }
+  }
+  function change(i: number) {
+    showList(false);
+    focus("");
     go(i);
     window.scrollTo(0, 0);
-  };
+  }
+  function swap() {
+    showList(!list);
+    focus("");
+    window.scrollTo(0, 0);
+  }
   function apply(recipe: Recipe, w: string[]) {
     show("");
-    preview({ recipe, warnings: w, draft: doc.draft, dirty: true });
+    preview({ recipe, warnings: w, draft, dirty: true, initialUnits: units });
   }
+  const prefs = {
+    units,
+    unit,
+    scale,
+    busy: saving,
+    marked: hover ? [...done, hover] : done,
+  };
   const ingredients = (
-    <div className="list">
-      {r.ingredients.map((i) => (
-        <div key={i.id}>
-          {i.group && <h3>{i.group}</h3>}
-          <button
-            className="ingredient"
-            aria-pressed={done.includes(i.id)}
-            onClick={() =>
-              check(
-                done.includes(i.id)
-                  ? done.filter((id) => id !== i.id)
-                  : [...done, i.id],
-              )
-            }
-          >
-            <span className="box">
-              {done.includes(i.id) && <Check size={14} />}
-            </span>
-            <span>
-              {i.name}
-              {i.optional && " (optional)"}
-              {i.note && <small>{i.note}</small>}
-            </span>
-            <b>{display(i, scale, undefined, units[i.id])}</b>
-          </button>
-        </div>
-      ))}
-    </div>
+    <Ingredients
+      recipe={r}
+      prefs={prefs}
+      done={done}
+      hover={focus}
+      toggle={(id) =>
+        check(done.includes(id) ? done.filter((i) => i !== id) : [...done, id])
+      }
+      resize={cooking ? undefined : resize}
+    />
   );
+  const owner = source
+    ? (info?.byline ?? demoByline)
+    : draft
+      ? "You" + (session.name ? " · " + session.name : "")
+      : "You · unsaved";
+  function startEdit() {
+    if (source && info?.ownerDraft) {
+      nav(recipePath("draft", info.ownerDraft, r.title), {
+        state: { edit: true },
+      });
+      return;
+    }
+    show("Edit recipe");
+  }
   return (
     <main>
       <header className="row">
-        <Link className="brand" to="/" onClick={() => change(-1)}>
-          <BookOpen strokeWidth={1.8} size={28} />
-          Mise
-        </Link>
+        <Brand />
         {cooking ? (
           <button onClick={() => change(-1)}>
             <X />
             Exit Cook mode
           </button>
         ) : (
-          <nav>
-            <button
-              onClick={() =>
-                show(editable ? "Edit recipe" : "Paste recipe JSON")
-              }
-            >
-              <ClipboardPaste />
-              {editable ? "Edit" : "Import"}
-            </button>
-            <button onClick={() => window.print()}>
+          <nav className="recipe-nav">
+            <button aria-label="Print" onClick={() => window.print()}>
               <Printer />
-              Print
+              <span>Print</span>
             </button>
-            <button aria-label="My recipes" onClick={() => show("My recipes")}>
+            <button aria-label="Account" onClick={() => show("Account")}>
               <UserRound />
+            </button>
+            <button
+              aria-label="Share link"
+              onClick={() => {
+                if (publicPath || (draft && !dirty)) share();
+                else
+                  tell(
+                    "Save a private draft first. Publish it to share with others.",
+                  );
+              }}
+            >
+              <Share2 />
+              <span>{copied ? "Copied" : "Share"}</span>
             </button>
           </nav>
         )}
       </header>
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+      {status && (
+        <p className="notice" role="status">
+          {status}
+        </p>
+      )}
       {cooking && (
-        <article className="cook" key={step}>
+        <article className="cook">
           <p>
-            {r.title} · {yieldText(r, scale)}
+            {r.title} · {label}
           </p>
-          <progress value={step + 1} max={r.steps.length} />
+          <JumpBar step={step} total={r.steps.length} change={change} />
           <section aria-live="polite">
             <div className="eyebrow">
               Step {step + 1} of {r.steps.length}
             </div>
-            <h1>{current.title}</h1>
-            <Instructions units={units} r={r} s={current} scale={scale} />
+            {list ? (
+              <>
+                <h1>Ingredients</h1>
+                {ingredients}
+              </>
+            ) : (
+              <>
+                <h1>
+                  <Instructions r={r} s={current} prefs={prefs} title />
+                </h1>
+                <Instructions r={r} s={current} prefs={prefs} cooking />
+              </>
+            )}
           </section>
           <footer>
             <button className="outline" onClick={() => change(step - 1)}>
               <ArrowLeft />
               {step ? "Back" : "Recipe"}
             </button>
-            <button onClick={() => show("Ingredients")}>
+            <button aria-pressed={list} onClick={swap}>
               <ListChecks />
-              Ingredients
+              {list ? "Step " + (step + 1) : "Ingredients"}
             </button>
             <button
               className="primary"
@@ -386,24 +377,51 @@ function Cookbook({
       <article className={cooking ? "paper" : ""}>
         <div className="intro">
           <div className="eyebrow">
-            {r === demo
+            {source === demoId
               ? "Kitchen notebook  /  04    ·    Skillet method"
-              : doc.source
+              : source
                 ? "Published recipe"
-                : doc.draft && !doc.dirty
-                  ? "Private draft"
-                  : "Private preview  ·  Unsaved"}
+                : dirty
+                  ? "Private preview · Unsaved"
+                  : location.state?.copy
+                    ? "Your private copy · Saved"
+                    : draft?.slug
+                      ? "Your recipe"
+                      : "Your private draft"}
           </div>
           <h1>{r.title}</h1>
+          <div className="byline">
+            <span>
+              By {owner}
+              {source && info?.ownerDraft ? " (you)" : ""}
+            </span>
+            {r.sourceUrl && (
+              <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">
+                Source <ExternalLink size={14} />
+              </a>
+            )}
+            {publicId && (
+              <button
+                className="heart"
+                onClick={heart}
+                aria-label={social.liked ? "Remove heart" : "Give heart"}
+                aria-pressed={social.liked}
+                disabled={saving}
+              >
+                <Heart fill={social.liked ? "currentColor" : "none"} />
+                {social.hearts}
+              </button>
+            )}
+          </div>
           <p>{r.description}</p>
         </div>
-        {r !== demo && (
+        {!source && (
           <DraftActions
+            units={units}
             doc={doc}
             session={session}
             update={update}
-            saveCopy={() => preview({ recipe: r, warnings, dirty: true })}
-            openAccount={() => show("My recipes")}
+            openAccount={() => show("Account")}
           />
         )}
         {warnings.length > 0 && (
@@ -415,38 +433,45 @@ function Cookbook({
           </div>
         )}
         <div className="tools row">
-          <div>
-            <b>{yieldText(r, scale)}</b>
-            <div className="sizes">
-              {[0.5, 1, 1.5, 2].map((v) => (
-                <button
-                  key={v}
-                  aria-pressed={v === scale}
-                  onClick={() => resize(v)}
-                >
-                  {v === 0.5 ? "½" : v === 1.5 ? "1½" : v}×
-                </button>
+          <div className="resize">
+            <select
+              aria-label="Batch multiplier"
+              value={scale}
+              onChange={(e) => resize(Number(e.target.value))}
+            >
+              {multipliers.map((v) => (
+                <option key={v} value={v}>
+                  {fmt(v)}×
+                </option>
               ))}
-            </div>
+            </select>
+            <b className={batchOnly(r) ? "paper-only" : ""}>{label}</b>
             <button className="adjust" onClick={() => show("Adjust batch")}>
               <SlidersHorizontal />
               Adjust
             </button>
           </div>
-          <button className="primary" onClick={() => change(0)}>
-            <ChefHat />
-            Start cooking
-            <ArrowRight />
-          </button>
+          <div className="start">
+            <button className="outline" onClick={startEdit}>
+              <Pencil />
+              Edit
+            </button>
+            <button className="primary" onClick={() => change(0)}>
+              <ChefHat />
+              Start cooking
+              <ArrowRight />
+            </button>
+          </div>
         </div>
+        {source && (
+          <button className="copy-action" disabled={copying} onClick={copy}>
+            <Copy />
+            {copying ? "Saving copy…" : "Make a private copy"}
+          </button>
+        )}
         <div className="spread">
           <section>
-            <div className="row ingredient-title">
-              <h2>Ingredients</h2>
-              {r.ingredients.some((i) => available(i).length > 0) && (
-                <button onClick={() => show("Units")}>Units</button>
-              )}
-            </div>
+            <h2>Ingredients</h2>
             {ingredients}
           </section>
           <section>
@@ -456,24 +481,18 @@ function Cookbook({
                 <span>{String(n + 1).padStart(2, "0")}</span>
                 <div>
                   <h4>
-                    <button onClick={() => change(n)}>{s.title}</button>
+                    <button onClick={() => change(n)}>
+                      <Instructions r={r} s={s} prefs={prefs} title />
+                    </button>
                   </h4>
-                  <Instructions units={units} r={r} s={s} scale={scale} />
+                  <Instructions r={r} s={s} prefs={prefs} />
                 </div>
               </div>
             ))}
           </section>
         </div>
         <div className="extras">
-          {r === demo && (
-            <button
-              className="outline"
-              onClick={() => preview({ recipe: r, warnings, dirty: true })}
-            >
-              Make a private copy
-            </button>
-          )}
-          {editable && (
+          {!source && (
             <button onClick={() => show("Paste recipe JSON")}>Edit JSON</button>
           )}
           <a
@@ -489,34 +508,19 @@ function Cookbook({
       </article>
       {modal && (
         <Modal title={modal} close={() => show("")}>
-          {modal === "Units" ? (
-            <UnitsPanel recipe={r} units={units} apply={saveUnits} />
-          ) : modal === "Edit recipe" || modal === "New recipe" ? (
-            <Editor source={editable ? r : undefined} apply={apply} />
-          ) : modal === "My recipes" ? (
-            <Notebook
-              session={session}
-              close={() => show("")}
-              redirect={
-                editable && !doc.draft
-                  ? () => {
-                      sessionStorage.setItem("mise.pending", JSON.stringify(r));
-                    }
-                  : undefined
-              }
-            />
-          ) : modal === "Paste recipe JSON" ? (
+          {modal === "Edit recipe" ? (
             <>
-              <ImportRecipe text={text} edit={edit} preview={apply} />
-              {!editable && (
-                <button className="wide" onClick={() => show("New recipe")}>
-                  Enter manually
-                </button>
+              {source && (
+                <p className="fine">
+                  Your edits open as a private preview. The original will stay
+                  unchanged.
+                </p>
               )}
+              <Editor source={r} apply={apply} />
             </>
-          ) : modal === "Ingredients" ? (
-            ingredients
-          ) : (
+          ) : modal === "Paste recipe JSON" ? (
+            <ImportRecipe text={text} edit={edit} preview={apply} />
+          ) : modal === "Adjust batch" ? (
             <Adjust
               r={r}
               scale={scale}
@@ -525,124 +529,74 @@ function Cookbook({
                 show("");
               }}
             />
+          ) : (
+            <Notebook
+              session={session}
+              close={() => show("")}
+              redirect={
+                dirty && !draft
+                  ? () => {
+                      sessionStorage.setItem(
+                        "mise.pending." + location.pathname,
+                        JSON.stringify(r),
+                      );
+                    }
+                  : undefined
+              }
+            />
           )}
         </Modal>
       )}
     </main>
   );
 }
-function App() {
-  const [session, setSession] = useState<Session>({
-    signedIn: false,
-    login: false,
-  });
-  const [local, save] = useState<Document>();
-  const navigate = useNavigate();
-  const location = useLocation();
-  useEffect(() => {
-    api<Session>("session")
-      .then(setSession)
-      .catch(() => {});
-    if (location.pathname === "/preview") {
-      const pending = sessionStorage.getItem("mise.pending");
-      if (pending) {
-        const result = readRecipe(pending);
-        if (result.ok)
-          save({
-            recipe: result.recipe,
-            warnings: result.warnings,
-            dirty: true,
-          });
-        sessionStorage.removeItem("mise.pending");
-      }
-    }
-  }, []);
-  function preview(doc: Document) {
-    save(doc);
-    navigate("/preview");
-    window.scrollTo(0, 0);
-  }
-  function update(d: Draft) {
-    navigate("/draft/" + d.id, {
-      replace: true,
-      state: { revision: d.revision, stamp: Date.now() },
-    });
-  }
-  const props = { session, preview, update };
-  return (
-    <Routes>
-      <Route
-        path="/preview"
-        element={
-          local ? (
-            <Cookbook key={location.key} doc={local} {...props} />
-          ) : (
-            <div className="sheet">
-              This preview was local to the previous tab.{" "}
-              <Link to="/">Open Mise to import again.</Link>
-            </div>
-          )
-        }
-      />
-      <Route
-        path="/draft/:id"
-        element={<Saved key={location.key} privateDraft {...props} />}
-      />
-      <Route path="/r/:id" element={<Saved key={location.key} {...props} />} />
-      <Route
-        path="/"
-        element={
-          <Cookbook
-            key="demo"
-            doc={{ recipe: demo, warnings: [] }}
-            {...props}
-          />
-        }
-      />
-      <Route
-        path="*"
-        element={
-          <div className="sheet">
-            Page not found. <Link to="/">Open Mise</Link>
-          </div>
-        }
-      />
-    </Routes>
-  );
-}
 function Saved({
   privateDraft,
   ...props
-}: Omit<Parameters<typeof Cookbook>[0], "doc"> & { privateDraft?: boolean }) {
-  const { id } = useParams();
-  const [doc, set] = useState<Document>();
+}: Actions & { privateDraft?: boolean }) {
+  const id = pathId(useParams().id ?? "");
+  const [view, set] = useState<Pick<View, "doc" | "info">>();
   const [error, fail] = useState("");
   useEffect(() => {
+    let current = true;
     async function load() {
-      if (!id || !/^[a-f0-9-]{36}$/.test(id))
-        throw Error("Invalid recipe link.");
+      if (!id) throw Error("Invalid recipe link.");
       const row = privateDraft
         ? await api<Draft & { draft: Recipe }>("drafts/" + id)
         : undefined;
-      const recipe = row?.draft ?? (await api<Recipe>("public/" + id));
+      const recipe =
+        row?.draft ??
+        (id === demoId ? demo : await api<Recipe>("public/" + id));
       const result = readRecipe(JSON.stringify(recipe));
       if (!result.ok) throw Error("Could not open this version of the recipe.");
-      set({
-        recipe,
-        warnings: result.warnings,
-        ...(row
-          ? {
-              draft: {
-                id,
-                revision: row.revision,
-                slug: row.slug,
-                live: row.live,
-              },
-            }
-          : { source: id }),
-      });
+      const info = await api<Info>("info/" + (row ? "draft/" : "r/") + id);
+      if (current)
+        set({
+          doc: {
+            recipe: result.recipe,
+            warnings: result.warnings,
+            ...(row
+              ? {
+                  draft: {
+                    id,
+                    revision: row.revision,
+                    slug: row.slug,
+                    live: row.live,
+                    byline: row.byline,
+                    publishedTitle: row.publishedTitle,
+                  },
+                }
+              : { source: id }),
+          },
+          info,
+        });
     }
-    load().catch((e) => fail(message(e)));
+    load().catch((e) => {
+      if (current) fail(message(e));
+    });
+    return () => {
+      current = false;
+    };
   }, [id, privateDraft]);
   if (error)
     return (
@@ -660,10 +614,77 @@ function Saved({
         )}
       </div>
     );
-  return doc ? (
-    <Cookbook doc={doc} {...props} />
+  return view ? (
+    <Cookbook {...view} {...props} />
   ) : (
     <div className="sheet">Opening recipe…</div>
+  );
+}
+function App() {
+  const [session, setSession] = useState<Session>();
+  const previews = useRef(new Map<string, Document>());
+  const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    const key = "mise.pending." + location.pathname;
+    if (location.pathname.startsWith("/preview/")) {
+      const pending = sessionStorage.getItem(key);
+      if (pending) {
+        const result = readRecipe(pending);
+        if (result.ok)
+          previews.current.set(location.pathname, {
+            recipe: result.recipe,
+            warnings: result.warnings,
+            dirty: true,
+          });
+        sessionStorage.removeItem(key);
+      }
+    }
+    api<Session>("session")
+      .then(setSession)
+      .catch(() => setSession({ signedIn: false, login: false }));
+  }, []);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.key]);
+  function preview(doc: Document) {
+    const path = recipePath("preview", shortId(), doc.recipe.title);
+    previews.current.set(path, doc);
+    navigate(path);
+  }
+  if (!session) return <div className="sheet">Opening Mise…</div>;
+  const props = { session, preview };
+  const local = previews.current.get(location.pathname);
+  return (
+    <Routes>
+      <Route path="/" element={<Home {...props} />} />
+      <Route
+        path="/preview/:id"
+        element={
+          local ? (
+            <Cookbook key={location.key} doc={local} {...props} />
+          ) : (
+            <div className="sheet">
+              This preview was local to the previous tab.{" "}
+              <Link to="/">Open Mise to import again.</Link>
+            </div>
+          )
+        }
+      />
+      <Route
+        path="/draft/:id"
+        element={<Saved key={location.key} privateDraft {...props} />}
+      />
+      <Route path="/r/:id" element={<Saved key={location.key} {...props} />} />
+      <Route
+        path="*"
+        element={
+          <div className="sheet">
+            Page not found. <Link to="/">Open Mise</Link>
+          </div>
+        }
+      />
+    </Routes>
   );
 }
 createRoot(document.getElementById("root")!).render(

@@ -16,6 +16,21 @@ const use = z.strictObject({
 export const schema = z.strictObject({
   schemaVersion: z.literal(1),
   title: label,
+  sourceUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .regex(/^https?:\/\/[^\s\\]+$/i)
+    .url()
+    .refine((value) => {
+      try {
+        const u = new URL(value);
+        return !u.username && !u.password;
+      } catch {
+        return false;
+      }
+    }, "Use a web address without login details.")
+    .optional(),
   description: z.string().max(600).optional(),
   yield: z.strictObject({
     amount: quantity,

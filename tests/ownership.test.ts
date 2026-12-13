@@ -12,7 +12,10 @@ test(
     const sdkPath = "../worker/.sdk/cookies.ts";
     const { createCookieCodec, sessionCookie } = await import(sdkPath);
     const sqlite = new DatabaseSync(":memory:");
-    sqlite.exec(readFileSync("migrations/0001_recipes.sql", "utf8"));
+    sqlite.exec(
+      readFileSync("migrations/0001_recipes.sql", "utf8") +
+        readFileSync("migrations/0002_library.sql", "utf8"),
+    );
     const DB = {
       prepare: (sql: string) => ({
         bind: (...args: SQLInputValue[]) => {
@@ -99,6 +102,42 @@ test(
     const save = await req("a", "drafts/new", "PUT", sample);
     assert.equal(save.status, 201);
     const id = "drafts/" + ((await save.json()) as { id: string }).id;
+    const privateInfo = "info/draft/" + id.split("/")[1];
+    assert.equal((await req("b", privateInfo)).status, 404);
+    assert.equal(
+      (
+        await req(
+          "b",
+          privateInfo,
+          "PUT",
+          JSON.stringify({ units: { oil: "L" } }),
+        )
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await req(
+          "a",
+          privateInfo,
+          "PUT",
+          JSON.stringify({ units: { oil: "L", potatoes: "kg" } }),
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await req(
+          "a",
+          privateInfo,
+          "PUT",
+          JSON.stringify({ ingredient: "oil", unit: "kg" }),
+        )
+      ).status,
+      400,
+    );
+    assert.doesNotMatch(await (await req("", "library")).text(), /potatoes/);
     assert.deepEqual(await (await req("b", "drafts")).json(), []);
     assert.equal((await req("b", id)).status, 404);
     assert.equal((await req("b", id, "PUT", sample)).status, 409);
@@ -107,6 +146,32 @@ test(
     assert.equal(publish.status, 200);
     const slug = ((await publish.json()) as { slug: string }).slug;
     const read = async () => await (await req("", "public/" + slug)).json();
+    const info = "info/r/" + slug;
+    assert.match(await (await req("", "library")).text(), /potatoes/);
+    const account = (await (await req("a", info)).json()) as {
+      units: Record<string, string>;
+    };
+    assert.deepEqual(account.units, { oil: "L", potatoes: "kg" });
+    const heart = JSON.stringify({ heart: true });
+    assert.equal((await req("", info, "PUT", heart)).status, 401);
+    assert.equal(
+      (await req("b", info, "PUT", heart, 1, "https://other.invalid")).status,
+      403,
+    );
+    for (const actor of ["a", "b", "a"])
+      assert.equal((await req(actor, info, "PUT", heart)).status, 200);
+    const guest = await (await req("", info)).json();
+    assert.deepEqual(guest, {
+      byline: "Mise cook",
+      units: {},
+      hearts: 2,
+      liked: false,
+    });
+    assert.equal(
+      (await req("b", info, "PUT", JSON.stringify({ heart: false }))).status,
+      200,
+    );
+    assert.match(await (await req("", "library")).text(), /"hearts":1/);
     assert.deepEqual(await read(), JSON.parse(sample));
     const updated = sample.replace("Crisp skillet potatoes", "New title");
     assert.equal((await req("a", id, "PUT", updated)).status, 200);
@@ -118,6 +183,7 @@ test(
       200,
     );
     assert.deepEqual(await read(), JSON.parse(updated));
+    assert.match(await (await req("", "library")).text(), /New title/);
     sqlite.close();
   },
 );

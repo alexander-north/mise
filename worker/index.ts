@@ -1,3 +1,5 @@
+import { library } from "./library.ts";
+import { shortId } from "../src/paths.ts";
 import { z } from "zod";
 import { schema } from "../src/recipe.ts";
 import { Hono } from "hono";
@@ -12,7 +14,7 @@ type Bindings = {
   CLIENT_SECRET: string;
   SESSION_SECRET: string;
 };
-type Env = { Bindings: Bindings; Variables: { owner: string } };
+export type Env = { Bindings: Bindings; Variables: { owner: string } };
 const app = new Hono<Env>();
 app.use("*", async (c, next) => {
   await next();
@@ -23,6 +25,7 @@ app.use("*", async (c, next) => {
 app.onError((_e, c) =>
   c.json({ error: "Could not complete the request. Please try again." }, 500),
 );
+app.route("/api", library);
 app.get("/api/schema/v1", (c) => c.json(z.toJSONSchema(schema)));
 app.get("/api/health", async (c) => {
   await c.env.DB.prepare("SELECT slug FROM publications LIMIT 0").all();
@@ -61,7 +64,7 @@ app.use("/api/drafts/*", async (c, next) => {
 });
 app.get("/api/drafts", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT id, json_extract(draft,'$.title') AS title, slug, r.revision, p.revision AS live FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id WHERE owner_id=? ORDER BY updated_at DESC LIMIT 100",
+    "SELECT id, json_extract(draft,'$.title') AS title, substr(json_extract(draft,'$.description'),1,200) AS description,json_array_length(draft,'$.steps') AS steps,(SELECT count(*) FROM hearts h WHERE h.recipe_key=r.id) AS hearts, slug, r.revision, p.revision AS live FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id WHERE owner_id=? ORDER BY updated_at DESC LIMIT 100",
   )
     .bind(c.get("owner"))
     .all();
@@ -69,7 +72,7 @@ app.get("/api/drafts", async (c) => {
 });
 app.get("/api/drafts/:id", async (c) => {
   const row = await c.env.DB.prepare(
-    "SELECT draft, r.revision, p.revision AS live, slug FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id WHERE id=? AND owner_id=?",
+    "SELECT draft, r.revision, p.revision AS live, slug, json_extract(p.document,'$.title') AS publishedTitle,byline FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id WHERE id=? AND owner_id=?",
   )
     .bind(c.req.param("id"), c.get("owner"))
     .first<{
@@ -97,7 +100,7 @@ app.put("/api/drafts/:id", async (c) => {
     return c.json({ error: "Formatted recipe exceeds 128 KiB." }, 413);
   const owner = c.get("owner");
   if (c.req.param("id") === "new") {
-    const id = crypto.randomUUID();
+    const id = shortId();
     const result = await c.env.DB.prepare(
       "INSERT INTO recipes(id,owner_id,draft) SELECT ?,?,? WHERE (SELECT count(*) FROM recipes WHERE owner_id=?)<100",
     )
@@ -127,13 +130,31 @@ app.post("/api/drafts/:id/publish", async (c) => {
   const revision = Number(c.req.header("If-Match"));
   if (!Number.isSafeInteger(revision) || revision < 1)
     return c.json({ error: "A revision is required." }, 400);
+  const input = await c.req.text();
+  const byline = input
+    ? z
+        .string()
+        .trim()
+        .min(1)
+        .max(64)
+        .regex(/^[^@\x00-\x1f]+$/)
+        .safeParse(input)
+    : { success: true, data: "Mise cook" };
+  if (!byline.success || !byline.data)
+    return c.json(
+      {
+        error:
+          "Choose a public name up to 64 characters without an email address.",
+      },
+      400,
+    );
   const slug = await c.env.DB.prepare(
-    `INSERT INTO publications(slug,recipe_id,document,revision)
- SELECT ?,id,draft,revision FROM recipes WHERE id=? AND owner_id=? AND revision=?
- ON CONFLICT(recipe_id) DO UPDATE SET document=excluded.document, revision=excluded.revision, published_at=unixepoch()
+    `INSERT INTO publications(slug,recipe_id,document,revision,byline)
+ SELECT ?,id,draft,revision,? FROM recipes WHERE id=? AND owner_id=? AND revision=?
+ ON CONFLICT(recipe_id) DO UPDATE SET byline=excluded.byline,document=excluded.document, revision=excluded.revision, published_at=unixepoch()
  RETURNING slug`,
   )
-    .bind(crypto.randomUUID(), c.req.param("id"), c.get("owner"), revision)
+    .bind(shortId(), byline.data, c.req.param("id"), c.get("owner"), revision)
     .first<string>("slug");
   return slug
     ? c.json({ slug })

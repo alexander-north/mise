@@ -101,6 +101,18 @@ export function Editor({
         />
       </label>
       <label>
+        Source URL (optional)
+        <input
+          type="url"
+          placeholder="https://…"
+          maxLength={2048}
+          value={recipe.sourceUrl ?? ""}
+          onChange={(e) =>
+            set({ ...recipe, sourceUrl: e.target.value || undefined })
+          }
+        />
+      </label>
+      <label>
         Description
         <textarea
           value={recipe.description ?? ""}

@@ -65,3 +65,33 @@ test("weight, volume, fixed and unknown measurements", () => {
   assert.equal(display({ ...item, scaling: "fixed" }, 2), "100 g");
   assert.equal(display({ ...item, amount: "unknown" }, 2), "amount unknown");
 });
+import { pathId, recipePath, shortId } from "../src/paths.ts";
+test("Short recipe URLs strip unsafe characters and survive renames", () => {
+  const id = shortId();
+  assert.match(id, /^[a-z0-9]{9}$/);
+  const first = recipePath("r", id, "Crème brûlée & 1/2 cup <test>? #...");
+  assert.equal(first, "/r/" + id + "-creme-brulee-1-2-cup-test");
+  for (const title of ["../../", "蒸蛋", "é", "x".repeat(160), "Renamed"]) {
+    const path = recipePath("r", id, title);
+    assert.match(path, /^\/r\/[a-z0-9]{9}-[a-z0-9-]{1,70}$/);
+    assert.equal(pathId(path.split("/")[2]), id);
+  }
+  assert.equal(pathId("bad-id"), undefined);
+  assert.equal(
+    pathId("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  );
+});
+test("Source URLs are optional web links without embedded credentials", () => {
+  const read = (url: string) =>
+    readRecipe(JSON.stringify({ ...JSON.parse(sample), sourceUrl: url })).ok;
+  assert.ok(read("https://example.org/recipes?a=1"));
+  for (const url of [
+    "javascript:alert(1)",
+    "file:///tmp/a",
+    "https://name:password@example.org",
+    "//example.org",
+    "https://bad address/",
+  ])
+    assert.equal(read(url), false);
+});

@@ -15,11 +15,11 @@ library.get("/library", async (c) => {
   if (!Number.isSafeInteger(offset) || offset < 0)
     return c.json({ error: "Invalid offset" }, 400);
   const rows = await c.env.DB.prepare(
-    `SELECT slug,byline,a.public_id AS authorId,a.demo AS demo,json_extract(document,'$.title') AS title,
+    `SELECT slug,COALESCE(a.display_name,p.byline) AS byline,a.public_id AS authorId,a.demo AS demo,json_extract(document,'$.title') AS title,
  substr(json_extract(document,'$.description'),1,200) AS description,
  json_array_length(document,'$.steps') AS steps,
  (SELECT count(*) FROM hearts h WHERE h.recipe_key=p.recipe_id) AS hearts
- FROM publications p JOIN recipes r ON r.id=p.recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE (?='' OR a.public_id=?) ORDER BY published_at DESC,slug LIMIT 51 OFFSET ?`,
+ FROM publications p JOIN recipes r ON r.id=p.recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE p.visible=1 AND (?='' OR a.public_id=?) ORDER BY published_at DESC,slug LIMIT 51 OFFSET ?`,
   )
     .bind(author, author, offset)
     .all();
@@ -90,12 +90,12 @@ library.on(["GET", "PUT"], "/info/:kind/:id", async (c) => {
         }
       : kind === "r"
         ? await c.env.DB.prepare(
-            "SELECT recipe_id AS key,r.owner_id AS author,a.public_id AS authorId,a.demo AS demo,document,byline,slug FROM publications JOIN recipes r ON r.id=recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE slug=?",
+            "SELECT recipe_id AS key,r.owner_id AS author,a.public_id AS authorId,a.demo AS demo,document,COALESCE(a.display_name,byline) AS byline,slug FROM publications JOIN recipes r ON r.id=recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE visible=1 AND slug=?",
           )
             .bind(id)
             .first<RecordRow>()
         : await c.env.DB.prepare(
-            "SELECT id AS key,owner_id AS author,draft AS document,byline,slug FROM recipes LEFT JOIN publications ON id=recipe_id WHERE id=? AND owner_id=?",
+            "SELECT id AS key,owner_id AS author,draft AS document,byline,slug FROM recipes LEFT JOIN publications ON id=recipe_id AND visible=1 WHERE id=? AND owner_id=?",
           )
             .bind(id, reader)
             .first<RecordRow>();

@@ -12,6 +12,7 @@ db.exec(
   readFileSync("migrations/0001_recipes.sql", "utf8") +
     readFileSync("migrations/0002_library.sql", "utf8") +
     readFileSync("migrations/0003_authors.sql", "utf8") +
+    readFileSync("migrations/0004_visibility.sql", "utf8") +
     readFileSync("examples/demo.sql", "utf8"),
 );
 const DB = {
@@ -106,6 +107,13 @@ try {
   await width();
   await click("Account");
   assert.equal(await p.getByRole("button", { name: "Sign out" }).count(), 1);
+  await p.getByRole("link", { name: "My profile" }).click();
+  await fill("Display name", "Orchard Cook");
+  await click("Save");
+  await p.getByText("Name saved.").waitFor();
+  await p.reload();
+  await click("Account");
+  await p.locator(".profile-panel strong").getByText("Orchard Cook").waitFor();
   await p.getByRole("link", { name: "Import" }).click();
   await p.locator(".import").waitFor();
   assert.match(p.url(), /\/import$/);
@@ -114,6 +122,11 @@ try {
   await p.getByRole("link", { name: "June Park" }).first().click();
   await p.locator(".author-heading h1").waitFor();
   assert.equal(await p.locator(".recipe-card").count(), 2);
+  assert.equal(
+    await p.locator(".author-heading h1").innerText(),
+    "June Park recipes",
+  );
+  assert.doesNotMatch(await p.locator("body").innerText(), /demo/i);
   await p.locator(".brand").click();
   await p.getByRole("link", { name: "New recipe" }).click();
   await p.locator(".editor").waitFor();
@@ -122,17 +135,79 @@ try {
   await fill("Recipe title", "Kitchen test");
   await fill("Source URL (optional)", "https://example.org/kitchen");
   await fill("Ingredient name", "Apples");
+  const quantity = p.getByRole("combobox", { name: "Quantity", exact: true });
+  await quantity.selectOption("range");
+  await fill("Minimum", "0.5");
+  await fill("Maximum", "1.25");
+  await p
+    .getByRole("combobox", { name: "Unit", exact: true })
+    .selectOption("kg");
+  await width();
+  assert.match(await p.locator(".edit-quantity").innerText(), /0.5–1.25 kg/);
+  assert.equal(await quantity.locator('option[value="some"]').count(), 0);
+  await quantity.selectOption("to taste");
+  assert.equal(await p.getByLabel("Minimum").count(), 0);
+  await quantity.selectOption("exact");
+  await p.getByRole("combobox", { name: "Unit", exact: true }).selectOption("");
   await fill("Amount", "2");
   await p.getByRole("combobox", { name: "Scaling" }).selectOption("whole");
   await fill("Step title", "Slice");
-  await fill("Instructions", "Cut {i1} apples.");
+  await fill("Instructions", "Cut apples.");
   await p.getByLabel("Add ingredient to step").selectOption("i1");
-  await click("Preview changes");
+  await p.locator(".step-use summary").click();
+  const stepChoice = p.getByRole("combobox", { name: "Step quantity" });
+  assert.equal(
+    await stepChoice.locator('option[value="remaining"]').count(),
+    0,
+  );
+  await p
+    .getByLabel("Instructions")
+    .evaluate((field) => field.setSelectionRange(4, 4));
+  await click("Insert amount in instructions");
+  assert.equal(
+    await p.getByLabel("Instructions").inputValue(),
+    "Cut {i1} apples.",
+  );
+  await p
+    .locator(".editor section")
+    .first()
+    .getByLabel("Amount", { exact: true })
+    .fill("3");
+  assert.equal(await p.locator(".step-use input").inputValue(), "3");
+  await p
+    .locator(".editor section")
+    .first()
+    .getByLabel("Amount", { exact: true })
+    .fill("2");
+  await p.locator(".step-use summary").click();
+  await click("Add step");
+  await p.getByLabel("Add ingredient to step").last().selectOption("i1");
+  await p.locator(".step-use summary").last().click();
+  await stepChoice.selectOption("remaining");
+  await width();
+  await p
+    .getByRole("button", { name: "Remove step", exact: true })
+    .last()
+    .click();
+  await click("Save");
+  await p.locator(".step").first().waitFor();
   await width();
   assert.match(await p.locator(".step").innerText(), /Cut 2 apples/);
-  await click("Save private draft");
-  await click("Publish");
-  await click("Confirm publication");
+  const visibility = p.getByRole("switch", { name: "Public recipe" });
+  const expectVisibility = async (visible) => {
+    await p.locator('[role=switch][aria-checked="' + visible + '"]').waitFor();
+    assert.equal(await visibility.innerText(), visible ? "Public" : "Private");
+  };
+  await expectVisibility(false);
+  await visibility.click();
+  await p.getByText(/Anyone can read/).waitFor();
+  assert.equal(await p.locator(".actions input").count(), 0);
+  await click("Cancel");
+  await expectVisibility(false);
+  await visibility.click();
+  await click("Make public");
+  await expectVisibility(true);
+  await width();
   const href = await p.getByText("View public recipe").getAttribute("href");
   const draft = p.url();
   assert.match(href, /^\/r\/[a-z0-9]{9}-kitchen-test$/);
@@ -141,7 +216,19 @@ try {
     await p.getByText("Source", { exact: true }).getAttribute("href"),
     "https://example.org/kitchen",
   );
-  console.log("Manual entry, private save and publication passed");
+  await visibility.click();
+  await expectVisibility(false);
+  assert.equal(await p.getByText("View public recipe").count(), 0);
+  await visibility.click();
+  await click("Make public");
+  await expectVisibility(true);
+  assert.equal(
+    await p.getByText("View public recipe").getAttribute("href"),
+    href,
+  );
+  console.log(
+    "Profile, range inputs, private save, visibility and stable URL passed",
+  );
   await p.goto(origin + href);
   await click("Edit");
   await p.locator(".editor").waitFor();
@@ -151,9 +238,8 @@ try {
     0,
   );
   await fill("Recipe title", "Revised version");
-  await click("Preview changes");
-  await click("Save private draft");
-  await click("Publish changes");
+  await click("Save");
+  await click("Update public version");
   await click("Cancel");
   user = "";
   await p.goto(origin + href);
@@ -165,7 +251,7 @@ try {
     .waitFor();
   user = "reader";
   await p.goto(origin + href);
-  assert.match(await p.locator(".byline").innerText(), /author Cook/);
+  assert.match(await p.locator(".byline").innerText(), /Orchard Cook/);
   await click("Give heart");
   await p.locator(".heart[aria-pressed=true]").waitFor();
   for (const suffix of ["", "/edit", "/json"]) {
@@ -187,7 +273,11 @@ try {
   assert.equal(copied.schemaVersion, 1);
   assert.ok(!("owner" in copied));
   await click("Make a personal copy");
-  await p.getByText(/Your personal copy/).waitFor();
+  await expectVisibility(false);
+  assert.doesNotMatch(
+    await p.locator(".intro").innerText(),
+    /personal copy|saved privately/i,
+  );
   console.log(
     "Owner and reader controls, direct edit routes, clipboard and personal copy passed",
   );
@@ -197,9 +287,8 @@ try {
   assert.match(p.url(), /\/draft\//);
   await click("Edit");
   await fill("Recipe title", "Independent copy");
-  await click("Preview changes");
-  await click("Save private draft");
-  await click("Publish");
+  await click("Save");
+  await expectVisibility(false);
   assert.notEqual(p.url(), draft);
   await p.goto(origin + href);
   assert.equal(await p.locator("h1").innerText(), "Kitchen test");
@@ -225,6 +314,7 @@ try {
     );
     assert.deepEqual(await text('[aria-pressed="true"]'), [String(view)]);
     assert.deepEqual(await text(".complete"), completed.map(String));
+    assert.equal(await p.locator(".jump svg").count(), 0);
   };
   await track(1, 1, []);
   await click("Go to step 5");

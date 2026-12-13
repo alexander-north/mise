@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Check } from "lucide-react";
+
 export function JumpBar({
   step,
   total,
@@ -33,7 +33,6 @@ export function JumpBar({
             aria-pressed={n === step}
             onClick={() => change(n)}
           >
-            {done && <Check size={12} />}
             {n + 1}
           </button>
         );

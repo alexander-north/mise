@@ -10,7 +10,6 @@ type Card = Draft & {
   hearts: number;
   description?: string;
   authorId?: string;
-  demo?: number;
 };
 export function Home({ session }: { session: Session }) {
   const [params, set] = useSearchParams();
@@ -60,14 +59,7 @@ export function Home({ session }: { session: Session }) {
             <ArrowLeft size={18} />
             Public recipes
           </Link>
-          {cards?.length ? (
-            <>
-              <h1>{cards[0].byline}</h1>
-              <p className="eyebrow">
-                {cards[0].demo ? "Demo author · " : ""}Public recipes
-              </p>
-            </>
-          ) : null}
+          {cards?.length ? <h1>{cards[0].byline} recipes</h1> : null}
         </div>
       ) : (
         <>
@@ -99,7 +91,7 @@ export function Home({ session }: { session: Session }) {
       )}
       {mine && !session.signedIn ? (
         <div className="blank">
-          <p>Sign in to see your private drafts and published recipes.</p>
+          <p>Sign in to see your recipes.</p>
           <a className="primary" href={loginHref(session)}>
             Sign in with North Star
           </a>
@@ -135,13 +127,11 @@ export function Home({ session }: { session: Session }) {
                   <span className="eyebrow">
                     {mine
                       ? !card.slug
-                        ? "Private draft"
+                        ? "Private"
                         : card.revision === card.live
-                          ? "Published"
+                          ? "Public"
                           : "Unpublished changes"
-                      : (card.demo ? "Demo · " : "") +
-                        card.steps +
-                        (card.steps === 1 ? " step" : " steps")}
+                      : card.steps + (card.steps === 1 ? " step" : " steps")}
                   </span>
                   <ArrowUpRight size={19} />
                 </div>

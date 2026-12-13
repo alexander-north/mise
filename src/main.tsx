@@ -39,7 +39,14 @@ import {
 import { Adjust, batchOnly } from "./Adjust";
 import { Editor } from "./Editor";
 import { ImportRecipe } from "./ImportRecipe";
-import { Brand, Profile, WritingPage, Create, loginHref } from "./Navigation";
+import {
+  Brand,
+  Profile,
+  WritingPage,
+  Create,
+  MyProfile,
+  loginHref,
+} from "./Navigation";
 import { JumpBar } from "./StepTracker";
 import { Ingredients, Instructions } from "./Ingredients";
 import { Home } from "./Home";
@@ -48,11 +55,12 @@ import type { Units } from "./units";
 import demoData from "./pad-thai.json";
 import "./style.css";
 import "./review.css";
+import "./editor.css";
 
 const demo = schema.parse(demoData);
 type Info = {
   authorId?: string;
-  demo?: boolean;
+
   byline?: string;
   ownerDraft?: string;
   units: Units;
@@ -231,7 +239,7 @@ function Cookbook({ doc, info, session, preview }: View) {
   function update(d: Draft, copy = false, warning = "") {
     nav(recipePath("draft", d.id, r.title), {
       replace: !copy,
-      state: { copy, warning },
+      state: { warning },
     });
   }
   async function copy() {
@@ -290,11 +298,7 @@ function Cookbook({ doc, info, session, preview }: View) {
       resize={cooking ? undefined : resize}
     />
   );
-  const owner = source
-    ? (info?.byline ?? demoByline)
-    : draft
-      ? "You" + (session.name ? " · " + session.name : "")
-      : "You · unsaved";
+  const owner = source ? (info?.byline ?? demoByline) : session.name || "You";
   const editPath = source
     ? info?.ownerDraft && recipePath("draft", info.ownerDraft, r.title)
     : base;
@@ -303,17 +307,26 @@ function Cookbook({ doc, info, session, preview }: View) {
       return (
         <Navigate replace to={editPath ? editPath + "/" + mode : publicPath} />
       );
+    if (mode === "edit")
+      return (
+        <main>
+          <header className="row">
+            <Brand />
+            <Profile session={session} />
+          </header>
+          <Editor
+            source={r}
+            draft={draft}
+            units={units}
+            back={base}
+            session={session}
+            apply={apply}
+          />
+        </main>
+      );
     return (
-      <WritingPage
-        session={session}
-        title={mode === "edit" ? "Edit recipe" : "Edit recipe JSON"}
-        back={base}
-      >
-        {mode === "edit" ? (
-          <Editor source={r} apply={apply} />
-        ) : (
-          <ImportRecipe text={text} edit={edit} preview={apply} />
-        )}
+      <WritingPage session={session} title="Edit recipe JSON" back={base}>
+        <ImportRecipe text={text} edit={edit} preview={apply} />
       </WritingPage>
     );
   }
@@ -352,9 +365,7 @@ function Cookbook({ doc, info, session, preview }: View) {
               onClick={() => {
                 if (publicPath || (draft && !dirty)) share();
                 else
-                  tell(
-                    "Save a private draft first. Publish it to share with others.",
-                  );
+                  tell("Save the recipe and switch it to Public to share it.");
               }}
             >
               <Share2 />
@@ -474,12 +485,10 @@ function Cookbook({ doc, info, session, preview }: View) {
             {finished ? (
               <button className="primary" onClick={() => change(-1)}>
                 Finish
-                <Check />
               </button>
             ) : (
               <button className="primary" disabled={list} onClick={toggleStep}>
                 {complete.includes(step) ? "Undo" : "Done"}
-                <Check />
               </button>
             )}
           </footer>
@@ -487,19 +496,7 @@ function Cookbook({ doc, info, session, preview }: View) {
       )}
       <article className={cooking ? "paper" : ""}>
         <div className="intro">
-          <div className="eyebrow">
-            {source === demoId
-              ? "Kitchen notebook  /  04    ·    Skillet method"
-              : source
-                ? "Published recipe"
-                : dirty
-                  ? "Private preview · Unsaved"
-                  : location.state?.copy
-                    ? "Your personal copy · Saved privately"
-                    : draft?.slug
-                      ? "Your recipe"
-                      : "Your private draft"}
-          </div>
+          {dirty && <div className="eyebrow">Unsaved preview</div>}
           <h1>{r.title}</h1>
           <div className="byline">
             <span>
@@ -514,7 +511,6 @@ function Cookbook({ doc, info, session, preview }: View) {
               >
                 {owner}
               </Link>
-              {info?.demo ? " · Demo" : ""}
               {source && info?.ownerDraft ? " (you)" : ""}
             </span>
             {r.sourceUrl && (
@@ -779,6 +775,15 @@ function App() {
       <Route
         path="/author/:author"
         element={<Home key={location.pathname} session={session} />}
+      />
+      <Route
+        path="/profile"
+        element={
+          <MyProfile
+            session={session}
+            rename={(name) => setSession({ ...session, name })}
+          />
+        }
       />
       <Route path="/new" element={<Create manual {...props} />} />
       <Route path="/import" element={<Create {...props} />} />

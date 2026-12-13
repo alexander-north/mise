@@ -1,3 +1,4 @@
+import { available } from "./units";
 import { recipePath } from "./paths";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -27,12 +28,44 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
 }
 export const message = (e: unknown) =>
   e instanceof Error ? e.message : "Please try again.";
+export async function saveDraft(
+  recipe: Recipe,
+  draft?: Draft,
+  units: Record<string, string> = {},
+) {
+  const data = await api<Draft>("drafts/" + (draft?.id ?? "new"), {
+    method: "PUT",
+    body: JSON.stringify(recipe),
+    headers: {
+      "Content-Type": "application/json",
+      ...(draft ? { "If-Match": String(draft.revision) } : {}),
+    },
+  });
+  let warning = "";
+  const choices = Object.fromEntries(
+    recipe.ingredients
+      .filter(
+        (i) => Object.hasOwn(units, i.id) && available(i).includes(units[i.id]),
+      )
+      .map((i) => [i.id, units[i.id]]),
+  );
+  if (Object.keys(choices).length)
+    try {
+      await api("info/draft/" + data.id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ units: choices }),
+      });
+    } catch {
+      warning = "Your recipe was saved. Some unit choices could not be saved.";
+    }
+  return { saved: { ...draft, ...data }, warning };
+}
 export function DraftActions({
   units,
   doc,
   session,
   update,
-
   openAccount,
 }: {
   doc: Document;
@@ -45,60 +78,35 @@ export function DraftActions({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [publish, setPublish] = useState(false);
-  const [byline, name] = useState(
-    doc.draft?.byline ||
-      (session.name && !session.name.includes("@")
-        ? session.name
-        : "Mise cook"),
-  );
   const { draft, recipe, dirty } = doc;
-  async function commit(makePublic: boolean) {
+  async function commit(action: "save" | "public" | "private") {
     setBusy(true);
     setStatus("");
     try {
-      if (makePublic && draft && !dirty) {
-        const { slug } = await api<{ slug: string }>(
+      if (action === "save") {
+        const { saved, warning } = await saveDraft(recipe, draft, units);
+        update(saved, false, warning);
+      } else if (draft && !dirty) {
+        const { slug } = await api<{ slug?: string }>(
           "drafts/" + draft.id + "/publish",
           {
-            method: "POST",
-            body: byline,
-            headers: { "If-Match": String(draft.revision) },
+            method: action === "public" ? "POST" : "DELETE",
+            body: action === "public" ? session.name : undefined,
+            headers: {
+              "If-Match": String(draft.revision),
+              ...(action === "public" && draft.slug
+                ? { "X-Mise-Update": "1" }
+                : {}),
+            },
           },
         );
         update({
           ...draft,
           slug,
-          live: draft.revision,
-          publishedTitle: recipe.title,
+          live: slug ? draft.revision : undefined,
+          publishedTitle: slug ? recipe.title : undefined,
         });
         setPublish(false);
-      } else {
-        const data = await api<Draft>("drafts/" + (draft?.id ?? "new"), {
-          method: "PUT",
-          body: JSON.stringify(recipe),
-          headers: {
-            "Content-Type": "application/json",
-            ...(draft ? { "If-Match": String(draft.revision) } : {}),
-          },
-        });
-        let warning = "";
-        const choices = Object.fromEntries(
-          recipe.ingredients
-            .filter((i) => Object.hasOwn(units, i.id))
-            .map((i) => [i.id, units[i.id]]),
-        );
-        if (Object.keys(choices).length)
-          try {
-            await api("info/draft/" + data.id, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ units: choices }),
-            });
-          } catch {
-            warning =
-              "Your recipe was saved. Some unit choices could not be saved.";
-          }
-        update({ ...draft, ...data }, false, warning);
       }
     } catch (e) {
       setStatus(message(e));
@@ -116,48 +124,51 @@ export function DraftActions({
         <button
           className="outline"
           disabled={busy}
-          onClick={() => commit(false)}
+          onClick={() => commit("save")}
         >
-          Save private draft
+          Save
         </button>
       ) : (
         <>
-          <span>Draft saved</span>
-          {draft.live !== draft.revision &&
-            (!publish ? (
-              <button className="outline" onClick={() => setPublish(true)}>
-                {draft.slug ? "Publish changes" : "Publish"}
-              </button>
-            ) : (
-              <div>
-                <p>
-                  Public recipes from this account share one author page, even
-                  if you use a different byline. Anyone can read and copy it.{" "}
-                  {draft.slug
-                    ? "This will update the existing public link."
-                    : ""}
-                </p>
-                <label>
-                  Public byline
-                  <input
-                    maxLength={64}
-                    required
-                    value={byline}
-                    onChange={(e) => name(e.target.value)}
-                  />
-                </label>
-                <div className="row">
-                  <button onClick={() => setPublish(false)}>Cancel</button>
-                  <button
-                    className="primary"
-                    disabled={busy || !byline.trim()}
-                    onClick={() => commit(true)}
-                  >
-                    Confirm publication
-                  </button>
-                </div>
+          <button
+            className="visibility"
+            role="switch"
+            aria-label="Public recipe"
+            aria-checked={!!draft.slug}
+            disabled={busy}
+            onClick={() =>
+              draft.slug ? commit("private") : setPublish(!publish)
+            }
+          >
+            <span aria-hidden="true" />
+            {draft.slug ? "Public" : "Private"}
+          </button>
+          {draft.slug && draft.live !== draft.revision && !publish && (
+            <button className="outline" onClick={() => setPublish(true)}>
+              Update public version
+            </button>
+          )}
+          {publish && (
+            <div className="confirm-public">
+              <p>
+                Anyone can read and copy this{" "}
+                {draft.slug ? "version" : "recipe"} under the name{" "}
+                <strong>{session.name}</strong>.
+              </p>
+              <div className="row">
+                <button disabled={busy} onClick={() => setPublish(false)}>
+                  Cancel
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => commit("public")}
+                >
+                  {draft.slug ? "Confirm update" : "Make public"}
+                </button>
               </div>
-            ))}
+            </div>
+          )}
         </>
       )}
       {draft?.slug && (

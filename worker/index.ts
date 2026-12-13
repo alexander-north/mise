@@ -2,7 +2,7 @@ import { library } from "./library.ts";
 import { shortId } from "../src/paths.ts";
 import { z } from "zod";
 import { schema } from "../src/recipe.ts";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createAuthClient } from "./.sdk/index.ts";
 import { readRecipe, limit } from "../src/import.ts";
@@ -14,7 +14,10 @@ type Bindings = {
   CLIENT_SECRET: string;
   SESSION_SECRET: string;
 };
-export type Env = { Bindings: Bindings; Variables: { owner: string } };
+export type Env = {
+  Bindings: Bindings;
+  Variables: { owner: string; name: string };
+};
 const app = new Hono<Env>();
 app.use("*", async (c, next) => {
   await next();
@@ -36,15 +39,38 @@ app.all("/auth/*", async (c) => {
   const response = await createAuthClient(c.env).handle(c.req.raw);
   return response ?? c.notFound();
 });
+const profileName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[^@\x00-\x1f]+$/);
+async function authorName(db: D1Database, owner: string, fallback?: string) {
+  const stored = await db
+    .prepare("SELECT display_name FROM public_authors WHERE owner_id=?")
+    .bind(owner)
+    .first<string>("display_name");
+  return stored ?? profileName.safeParse(fallback).data ?? "Mise cook";
+}
 app.get("/api/session", async (c) => {
   if (new URL(c.req.url).origin !== c.env.APP_ORIGIN)
     return c.json({ signedIn: false, login: false });
   const user = await createAuthClient(c.env).getSession(c.req.raw);
-  return c.json({ signedIn: !!user, login: true, name: user?.name });
+  return c.json({
+    signedIn: !!user,
+    login: true,
+    name: user
+      ? await authorName(
+          c.env.DB,
+          JSON.stringify([user.issuer, user.sub]),
+          user.name,
+        )
+      : undefined,
+  });
 });
 app.get("/api/public/:slug", async (c) => {
   const snapshot = await c.env.DB.prepare(
-    "SELECT document FROM publications WHERE slug=?",
+    "SELECT document FROM publications WHERE visible=1 AND slug=?",
   )
     .bind(c.req.param("slug"))
     .first<string>("document");
@@ -52,7 +78,7 @@ app.get("/api/public/:slug", async (c) => {
     ? c.body(snapshot, 200, { "Content-Type": "application/json" })
     : c.notFound();
 });
-app.use("/api/drafts/*", async (c, next) => {
+const authenticated: MiddlewareHandler<Env> = async (c, next) => {
   if (!c.env.APP_ORIGIN || new URL(c.req.url).origin !== c.env.APP_ORIGIN)
     return c.json({ error: "Use the main Mise site to sign in." }, 403);
   if (c.req.method !== "GET" && c.req.header("Origin") !== c.env.APP_ORIGIN)
@@ -60,11 +86,34 @@ app.use("/api/drafts/*", async (c, next) => {
   const user = await createAuthClient(c.env).getSession(c.req.raw);
   if (!user) return c.json({ error: "Sign in to open your recipes." }, 401);
   c.set("owner", JSON.stringify([user.issuer, user.sub]));
+  c.set("name", user.name ?? "");
   await next();
-});
+};
+app.use("/api/drafts/*", authenticated);
+app.put(
+  "/api/profile",
+  authenticated,
+  bodyLimit({ maxSize: 1024 }),
+  async (c) => {
+    const parsed = z
+      .strictObject({ name: profileName })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json(
+        { error: "Use 1–64 characters without an email address." },
+        400,
+      );
+    await c.env.DB.prepare(
+      "INSERT INTO public_authors(owner_id,display_name) VALUES(?,?) ON CONFLICT(owner_id) DO UPDATE SET display_name=excluded.display_name",
+    )
+      .bind(c.get("owner"), parsed.data.name)
+      .run();
+    return c.json(parsed.data);
+  },
+);
 app.get("/api/drafts", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT id, json_extract(draft,'$.title') AS title, substr(json_extract(draft,'$.description'),1,200) AS description,json_array_length(draft,'$.steps') AS steps,(SELECT count(*) FROM hearts h WHERE h.recipe_key=r.id) AS hearts, slug, r.revision, p.revision AS live FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id WHERE owner_id=? ORDER BY updated_at DESC LIMIT 100",
+    "SELECT id, json_extract(draft,'$.title') AS title, substr(json_extract(draft,'$.description'),1,200) AS description,json_array_length(draft,'$.steps') AS steps,(SELECT count(*) FROM hearts h WHERE h.recipe_key=r.id) AS hearts, slug, r.revision, p.revision AS live FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id AND p.visible=1 WHERE owner_id=? ORDER BY updated_at DESC LIMIT 100",
   )
     .bind(c.get("owner"))
     .all();
@@ -72,7 +121,7 @@ app.get("/api/drafts", async (c) => {
 });
 app.get("/api/drafts/:id", async (c) => {
   const row = await c.env.DB.prepare(
-    "SELECT draft, r.revision, p.revision AS live, slug, json_extract(p.document,'$.title') AS publishedTitle,byline FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id WHERE id=? AND owner_id=?",
+    "SELECT draft, r.revision, p.revision AS live, slug, json_extract(p.document,'$.title') AS publishedTitle FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id AND p.visible=1 WHERE id=? AND owner_id=?",
   )
     .bind(c.req.param("id"), c.get("owner"))
     .first<{
@@ -130,36 +179,54 @@ app.post("/api/drafts/:id/publish", async (c) => {
   const revision = Number(c.req.header("If-Match"));
   if (!Number.isSafeInteger(revision) || revision < 1)
     return c.json({ error: "A revision is required." }, 400);
-  const input = await c.req.text();
-  const byline = input
-    ? z
-        .string()
-        .trim()
-        .min(1)
-        .max(64)
-        .regex(/^[^@\x00-\x1f]+$/)
-        .safeParse(input)
-    : { success: true, data: "Mise cook" };
-  if (!byline.success || !byline.data)
+  const byline = await authorName(c.env.DB, c.get("owner"), c.get("name"));
+  // Never publish under a different name from the one the cook confirmed.
+  const confirmed = await c.req.text();
+  if (confirmed && confirmed !== byline)
     return c.json(
       {
         error:
-          "Choose a public name up to 64 characters without an email address.",
+          "Your display name has changed. Refresh the page before sharing.",
       },
-      400,
+      409,
     );
+  const updating = c.req.header("X-Mise-Update") === "1";
   const slug = await c.env.DB.prepare(
     `INSERT INTO publications(slug,recipe_id,document,revision,byline)
  SELECT ?,id,draft,revision,? FROM recipes WHERE id=? AND owner_id=? AND revision=?
- ON CONFLICT(recipe_id) DO UPDATE SET byline=excluded.byline,document=excluded.document, revision=excluded.revision, published_at=unixepoch()
+ AND (?=0 OR EXISTS (SELECT 1 FROM publications WHERE recipe_id=recipes.id AND visible=1))
+ ON CONFLICT(recipe_id) DO UPDATE SET visible=1,byline=excluded.byline,document=excluded.document, revision=excluded.revision, published_at=unixepoch()
  RETURNING slug`,
   )
-    .bind(shortId(), byline.data, c.req.param("id"), c.get("owner"), revision)
+    .bind(
+      shortId(),
+      byline,
+      c.req.param("id"),
+      c.get("owner"),
+      revision,
+      Number(updating),
+    )
     .first<string>("slug");
   return slug
     ? c.json({ slug })
     : c.json(
         { error: "Draft unavailable or changed. Reopen it before publishing." },
+        409,
+      );
+});
+app.delete("/api/drafts/:id/publish", async (c) => {
+  const revision = Number(c.req.header("If-Match"));
+  if (!Number.isSafeInteger(revision) || revision < 1)
+    return c.json({ error: "A revision is required." }, 400);
+  const result = await c.env.DB.prepare(
+    "UPDATE publications SET visible=0 WHERE recipe_id=? AND EXISTS (SELECT 1 FROM recipes WHERE id=recipe_id AND owner_id=? AND revision=?)",
+  )
+    .bind(c.req.param("id"), c.get("owner"), revision)
+    .run();
+  return result.meta.changes
+    ? c.json({ ok: true })
+    : c.json(
+        { error: "Recipe unavailable or changed. Reopen it and try again." },
         409,
       );
 });

@@ -17,6 +17,7 @@ test(
       readFileSync("migrations/0001_recipes.sql", "utf8") +
         readFileSync("migrations/0002_library.sql", "utf8") +
         readFileSync("migrations/0003_authors.sql", "utf8") +
+        readFileSync("migrations/0004_visibility.sql", "utf8") +
         readFileSync("examples/demo.sql", "utf8"),
     );
     const DB = {
@@ -55,6 +56,7 @@ test(
       body?: string,
       version = 1,
       from = origin,
+      update = false,
     ) {
       const cookie = user
         ? sessionCookie +
@@ -73,6 +75,7 @@ test(
             origin: from,
             "Content-Type": "application/json",
             "If-Match": String(version),
+            "X-Mise-Update": update ? "1" : "0",
           },
           method,
           body,
@@ -205,6 +208,63 @@ test(
     );
     assert.deepEqual(await read(), JSON.parse(updated));
     assert.match(await (await req("", "library")).text(), /New title/);
+    const rename = JSON.stringify({ name: "Chef Apple" });
+    assert.equal((await req("", "profile", "PUT", rename)).status, 401);
+    assert.equal(
+      (await req("a", "profile", "PUT", rename, 1, "https://other.invalid"))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await req(
+          "a",
+          "profile",
+          "PUT",
+          JSON.stringify({ name: "email@example.org" }),
+        )
+      ).status,
+      400,
+    );
+    assert.equal((await req("a", "profile", "PUT", rename)).status, 200);
+    assert.match(await (await req("a", "session")).text(), /Chef Apple/);
+    assert.doesNotMatch(await (await req("b", "session")).text(), /Chef Apple/);
+    assert.match(await (await req("", info)).text(), /Chef Apple/);
+    assert.match(await (await req("", "library")).text(), /Chef Apple/);
+    assert.equal(
+      (await req("b", id + "/publish", "DELETE", undefined, 2)).status,
+      409,
+    );
+    assert.equal(
+      (await req("a", id + "/publish", "DELETE", undefined, 1)).status,
+      409,
+    );
+    assert.equal(
+      (await req("a", id + "/publish", "DELETE", undefined, 2)).status,
+      200,
+    );
+    assert.equal((await req("", "public/" + slug)).status, 404);
+    assert.equal((await req("", info)).status, 404);
+    assert.equal((await req("b", info, "PUT", heart)).status, 404);
+    assert.deepEqual((await authorPage(guest.authorId)).cards, []);
+    assert.doesNotMatch(await (await req("", "library")).text(), /New title/);
+    assert.match(await (await req("a", id)).text(), /"slug":null/);
+    assert.equal(
+      (await req("a", id + "/publish", "POST", "Different name", 2)).status,
+      409,
+    );
+    assert.equal(
+      (await req("a", id + "/publish", "POST", "Chef Apple", 2, origin, true))
+        .status,
+      409,
+    );
+    assert.equal((await req("", "public/" + slug)).status, 404);
+    assert.deepEqual(
+      await (await req("a", id + "/publish", "POST", "Chef Apple", 2)).json(),
+      { slug },
+    );
+    assert.match(await (await req("", info)).text(), /Chef Apple/);
+    assert.deepEqual(await read(), JSON.parse(updated));
     sqlite.close();
   },
 );

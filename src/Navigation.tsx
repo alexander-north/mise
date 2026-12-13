@@ -9,7 +9,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Link, useLocation } from "react-router";
-import type { Session, Document } from "./notebook";
+import { api, message, type Session, type Document } from "./notebook";
 import { Editor } from "./Editor";
 import { ImportRecipe } from "./ImportRecipe";
 export function Brand() {
@@ -71,7 +71,13 @@ export function Profile({
       {open && (
         <div className="profile-panel">
           {session.signedIn && (
-            <strong>{session.name || "Your account"}</strong>
+            <>
+              <strong>{session.name || "Your account"}</strong>
+              <Link to="/profile">
+                <UserRound />
+                My profile
+              </Link>
+            </>
           )}
           <Link to="/?view=mine">
             <BookOpen />
@@ -131,6 +137,69 @@ export function WritingPage({
     </main>
   );
 }
+export function MyProfile({
+  session,
+  rename,
+}: {
+  session: Session;
+  rename: (name: string) => void;
+}) {
+  const [name, set] = useState(session.name ?? "");
+  const [status, tell] = useState("");
+  const [busy, wait] = useState(false);
+  return (
+    <WritingPage session={session} title="My profile" back="/">
+      {session.signedIn ? (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            wait(true);
+            tell("");
+            try {
+              const data = await api<{ name: string }>("profile", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name }),
+              });
+              set(data.name);
+              rename(data.name);
+              tell("Name saved.");
+            } catch (e) {
+              tell(message(e));
+            } finally {
+              wait(false);
+            }
+          }}
+        >
+          <label>
+            Display name
+            <input
+              required
+              maxLength={64}
+              value={name}
+              disabled={busy}
+              onChange={(e) => {
+                set(e.target.value);
+                tell("");
+              }}
+            />
+          </label>
+          <p>This name appears on all your public recipes.</p>
+          <div className="actions">
+            <button className="primary" disabled={busy || !name.trim()}>
+              Save
+            </button>
+            <span role="status">{status}</span>
+          </div>
+        </form>
+      ) : (
+        <a className="primary" href={loginHref(session)}>
+          Sign in
+        </a>
+      )}
+    </WritingPage>
+  );
+}
 export function Create({
   session,
   preview,
@@ -144,22 +213,22 @@ export function Create({
   function apply(recipe: Document["recipe"], warnings: string[]) {
     preview({ recipe, warnings, dirty: true });
   }
+  if (manual)
+    return (
+      <main>
+        <header className="row">
+          <Brand />
+          <Profile session={session} />
+        </header>
+        <Editor session={session} apply={apply} back="/" />
+      </main>
+    );
   return (
-    <WritingPage
-      session={session}
-      title={manual ? "New recipe" : "Import recipe"}
-      back="/"
-    >
-      {manual ? (
-        <Editor apply={apply} />
-      ) : (
-        <>
-          <ImportRecipe text={text} edit={edit} preview={apply} />
-          <Link className="back-link" to="/new">
-            Enter manually
-          </Link>
-        </>
-      )}
+    <WritingPage session={session} title="Import recipe" back="/">
+      <ImportRecipe text={text} edit={edit} preview={apply} />
+      <Link className="back-link" to="/new">
+        Enter manually
+      </Link>
     </WritingPage>
   );
 }

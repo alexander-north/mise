@@ -1,0 +1,232 @@
+.visibility {
+  padding: 0 6px 0 0;
+  gap: 9px;
+}
+.visibility span {
+  display: flex;
+  align-items: center;
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  background: #787d72;
+  border-radius: 20px;
+}
+.visibility span::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: white;
+  border-radius: 100%;
+}
+.visibility[aria-checked="true"] span {
+  background: var(--ink);
+  justify-content: flex-end;
+}
+.confirm-public {
+  padding: 14px;
+  background: #f2e6d4;
+  border-radius: 12px;
+  flex-basis: 100%;
+  max-width: 480px;
+}
+.confirm-public .row {
+  margin-top: 12px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.writing .actions {
+  margin-top: 20px;
+}
+.editor fieldset,
+.editor section,
+.editor select,
+.editor label,
+.editor .spread > * {
+  min-width: 0;
+}
+.editor .intro {
+  padding-block: clamp(16px, 3vw, 40px) 24px;
+}
+.editor .intro h1 {
+  margin-top: 0;
+}
+.editor .intro :is(textarea, input) {
+  padding: 4px 0 8px;
+  border: 0;
+  border-bottom: 1px dashed #a2aa99;
+  border-radius: 0;
+  background: transparent;
+  field-sizing: content;
+  resize: vertical;
+  height: auto;
+  max-width: 720px;
+  min-height: 44px;
+  font-size: 1.08rem;
+}
+.editor .intro h1 textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  max-width: none;
+  resize: none;
+}
+.editor .intro input {
+  font-size: 1rem;
+}
+.editor :is(textarea, input)::placeholder {
+  color: #73796b;
+  opacity: 1;
+}
+.editor :is(textarea, input, select):focus-visible {
+  outline: 2px solid #b86030;
+  outline-offset: 3px;
+}
+.editor label {
+  font-size: 0.9rem;
+}
+.editor .tools {
+  flex-wrap: wrap;
+}
+.editor .tools .yield-fields {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.editor .yield-fields label {
+  margin: 0;
+  flex: 1 1 70px;
+  max-width: 108px;
+}
+.editor .yield-fields label:last-of-type {
+  flex: 2 1 120px;
+  max-width: 180px;
+}
+.editor .start {
+  margin-left: auto;
+  gap: 24px;
+}
+.editor .start .primary {
+  min-width: 130px;
+}
+.editor .spread {
+  grid-template-columns: 38% minmax(0, 1fr);
+}
+.editor summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  list-style: none;
+}
+.editor summary::-webkit-details-marker {
+  display: none;
+}
+.editor summary svg {
+  width: 18px;
+  flex: none;
+  color: var(--red);
+}
+.editor details[open] > summary svg {
+  transform: rotate(180deg);
+}
+.editor details[open] {
+  background: #fffdf78c;
+  border-radius: 12px;
+  padding: 0 14px 12px;
+  margin-block: 6px;
+  border: 1px solid var(--rule);
+}
+.editor details[open] > summary {
+  border-bottom: 1px solid var(--rule);
+}
+.editor .edit-quantity {
+  flex-shrink: 0;
+  max-width: 48%;
+  margin-left: auto;
+  text-align: right;
+  color: var(--red);
+  font-variant-numeric: tabular-nums;
+}
+.step-number {
+  font: 500 1.4rem var(--serif);
+  color: var(--red);
+  align-self: flex-start;
+}
+.step-overview {
+  flex: 1;
+  font: 500 1.4rem var(--serif);
+  letter-spacing: -0.035em;
+}
+.step-overview small {
+  display: block;
+  font: 400 1.04rem/1.55 DM;
+  letter-spacing: 0;
+  margin-top: 6px;
+}
+.editor details[open] .step-overview small {
+  display: none;
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.field-grid label {
+  margin: 0;
+}
+.editor .fine {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: #536053;
+  margin-block: 8px;
+}
+.editor .remove,
+.step-use button {
+  color: var(--red);
+  font-size: 0.9rem;
+  padding-inline: 6px;
+}
+.editor .range-button {
+  align-self: flex-end;
+  font-size: 0.9rem;
+  color: var(--red);
+  padding-inline: 4px;
+}
+.editor details.step-use {
+  margin: 12px 0;
+  background: #f4f0e6;
+  border-radius: 12px;
+  padding: 4px 12px;
+}
+.editor details.step-use summary {
+  min-height: 48px;
+  padding-block: 8px;
+}
+
+.step-use button:has(svg) {
+  min-width: 44px;
+}
+.step-use .insert {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.editor .remove {
+  margin-top: 10px;
+}
+@media (max-width: 800px) {
+  .editor .tools .start {
+    margin: 0;
+    gap: 20px;
+    justify-content: space-between;
+  }
+  .editor .yield-fields label:last-of-type {
+    max-width: none;
+  }
+  .editor .intro h1 textarea {
+    font-size: clamp(2rem, 10vw, 3rem);
+  }
+  .editor details[open] {
+    padding-inline: 10px;
+  }
+}

@@ -65,7 +65,13 @@ test("weight, volume, fixed and unknown measurements", () => {
   assert.equal(display({ ...item, scaling: "fixed" }, 2), "100 g");
   assert.equal(display({ ...item, amount: "unknown" }, 2), "amount unknown");
 });
-import { pathId, recipePath, shortId } from "../src/paths.ts";
+import {
+  originalId,
+  publicLink,
+  pathId,
+  recipePath,
+  shortId,
+} from "../src/paths.ts";
 test("Short recipe URLs strip unsafe characters and survive renames", () => {
   const id = shortId();
   assert.match(id, /^[a-z0-9]{9}$/);
@@ -75,6 +81,12 @@ test("Short recipe URLs strip unsafe characters and survive renames", () => {
     const path = recipePath("r", id, title);
     assert.match(path, /^\/r\/[a-z0-9]{9}-[a-z0-9-]{1,70}$/);
     assert.equal(pathId(path.split("/")[2]), id);
+  }
+  for (const key of [id, "junemiso1", "junepear2", "nicobean3", "mise004"]) {
+    const link = publicLink(key);
+    assert.match(link, /^\/r\/[a-z0-9]{8,9}$/);
+    for (const suffix of ["", "-old-title", "-new-title"])
+      assert.equal(originalId(pathId(link.slice(3) + suffix)!), key);
   }
   assert.equal(pathId("bad-id"), undefined);
   assert.equal(

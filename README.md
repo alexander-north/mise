@@ -22,7 +22,7 @@ Configure the DB binding, custom domain route with custom_domain enabled, and Wo
 ## Library and sharing
 
 - Public author pages use opaque IDs rather than account identifiers. My profile sets a single display name across existing and future public recipes. Optional sample data in `examples/demo.sql` creates two fictional author profiles and three recipes. The sample profiles have no sign-in credentials. Apply only once after migrations on an empty demo database.
-- Public routes take the form `/r/<id>-<title>`. Only the stable ID is used for lookup. Publication lists a snapshot with a public byline and any source URL. Sharing a draft link does not grant access. Unsaved preview paths are local to the tab.
+- Share copies `/r/<id>`. The optional title in `/r/<id>-<title>` is cosmetic. Only the stable ID is used for lookup. Publication lists a snapshot with a public byline and any source URL. Sharing a draft link does not grant access. Unsaved preview paths are local to the tab.
 - A signed-in copy creates an independent private recipe. Hearts are reversible and counted once per account. Signed-in readers save units per recipe in D1. Guest preferences on public recipes stay in local storage. Tap an ingredient amount to scale by that ingredient or change the display unit. In Cook mode only unit changes are available.
 
 ## Review limits

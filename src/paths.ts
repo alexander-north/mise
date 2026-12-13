@@ -11,6 +11,17 @@ export function shortId() {
   }
   return id;
 }
+// Eight-character aliases separate the four original examples from the
+// nine-character database IDs. Their old addresses remain valid.
+const aliases = new Map([
+  [demoId, "a791ff5f"],
+  ["junemiso1", "06cc4d3b"],
+  ["junepear2", "3f826941"],
+  ["nicobean3", "010e7e74"],
+]);
+const originals = new Map(Array.from(aliases, ([key, id]) => [id, key]));
+export const publicLink = (id: string) => "/r/" + (aliases.get(id) ?? id);
+export const originalId = (id: string) => originals.get(id) ?? id;
 export function recipePath(
   kind: "r" | "draft" | "preview",
   id: string,
@@ -23,7 +34,11 @@ export function recipePath(
     .replace(/[^a-z0-9]+/g, "-")
     .slice(0, 70)
     .replace(/^-+|-+$/g, "");
-  return "/" + kind + "/" + id + "-" + (name || "recipe");
+  return (
+    (kind === "r" ? publicLink(id) : "/" + kind + "/" + id) +
+    "-" +
+    (name || "recipe")
+  );
 }
 export function pathId(value: string) {
   return value.match(

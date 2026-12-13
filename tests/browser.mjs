@@ -295,6 +295,34 @@ try {
 
   await p.locator(".brand").click();
   await p.getByText("Independent copy").waitFor();
+  user = "author";
+  await p.goto(draft);
+  await click("Update public version");
+  await click("Confirm update");
+  await p
+    .getByRole("link", { name: "View public recipe" })
+    .filter({ visible: true })
+    .waitFor();
+  await p.locator('a[href$="-revised-version"]').waitFor();
+  await click("Account");
+  await p.getByRole("link", { name: "My profile" }).click();
+  await fill("Display name", "New Name");
+  await click("Save");
+  await p.getByText("Name saved.").waitFor();
+  user = "reader";
+  const short = href.split("-")[0];
+  for (const route of [href, short]) {
+    await p.goto(origin + route);
+    assert.equal(await p.locator("h1").innerText(), "Revised version");
+    assert.match(await p.locator(".byline").innerText(), /New Name/);
+  }
+  await click("Share link");
+  assert.equal(
+    await p.evaluate(() => navigator.clipboard.readText()),
+    origin + short,
+  );
+  await p.locator(".brand").click();
+  await p.getByText("Independent copy").waitFor();
   assert.equal(await p.locator(".recipe-card").count(), 1);
   await click("Public recipes");
   await p.getByText("Caramelized Pad Thai").click();

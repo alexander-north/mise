@@ -27,7 +27,15 @@ import {
   FileJson,
 } from "lucide-react";
 import { schema, fmt, yieldText, type Recipe, type Ingredient } from "./recipe";
-import { demoId, demoByline, pathId, recipePath, shortId } from "./paths";
+import {
+  demoId,
+  demoByline,
+  originalId,
+  publicLink,
+  pathId,
+  recipePath,
+  shortId,
+} from "./paths";
 import {
   api,
   DraftActions,
@@ -221,7 +229,9 @@ function Cookbook({ doc, info, session, preview }: View) {
     }
   }
   async function share() {
-    const link = window.location.origin + (publicPath || location.pathname);
+    const link =
+      window.location.origin +
+      (publicId ? publicLink(publicId) : location.pathname);
     try {
       await navigator.clipboard.writeText(link);
       copyLabel(true);
@@ -676,7 +686,8 @@ function Saved({
   privateDraft,
   ...props
 }: Actions & { privateDraft?: boolean }) {
-  const id = pathId(useParams().id ?? "");
+  const rawId = pathId(useParams().id ?? "");
+  const id = rawId && !privateDraft ? originalId(rawId) : rawId;
   const [view, set] = useState<Pick<View, "doc" | "info">>();
   const [error, fail] = useState("");
   useEffect(() => {

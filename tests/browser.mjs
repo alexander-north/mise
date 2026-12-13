@@ -13,6 +13,7 @@ db.exec(
     readFileSync("migrations/0002_library.sql", "utf8") +
     readFileSync("migrations/0003_authors.sql", "utf8") +
     readFileSync("migrations/0004_visibility.sql", "utf8") +
+    readFileSync("migrations/0005_imports.sql", "utf8") +
     readFileSync("examples/demo.sql", "utf8"),
 );
 const DB = {
@@ -134,7 +135,7 @@ try {
   await click("Account");
   await p.getByRole("link", { name: "Sign in", exact: true }).click();
   await p.waitForURL(origin + "/new", { waitUntil: "load" });
-  await p.locator(".profile-panel").waitFor({ state: "detached" });
+  await p.locator(".profile-panel").waitFor({ state: "hidden" });
   assert.equal(user, "newcomer");
   assert.equal(await title(), "Guest recipe");
   await click("Discard changes");
@@ -159,6 +160,9 @@ try {
   assert.equal(await title(), "Tab only");
   await click("Discard changes");
   await p.goto(origin + "/import");
+  await click("Scan with OpenAI");
+  await p.getByText(/Hosted imports are off/).waitFor();
+  await click("Paste recipe JSON");
   await fill("Recipe JSON", '{"partial":');
   await p.reload();
   assert.equal(await imported(), '{"partial":');
@@ -298,6 +302,12 @@ try {
   await p.locator(".step").first().waitFor();
   await width();
   assert.match(await p.locator(".step").innerText(), /Cut 2 apples/);
+  await p.locator(".amount").first().click();
+  await fill("Quantity for Apples", "2.5");
+  await p.getByText("2 · 1 batch", { exact: true }).waitFor();
+  await click("3 · 1.5 batches");
+  await click("Scale recipe");
+  assert.match(await p.locator(".step").innerText(), /Cut 3 apples/);
   const firstSaved = p.url();
   await p.goto(origin + "/new");
   assert.equal(await title(), "");
@@ -548,6 +558,94 @@ try {
   await click("Close quantity controls");
   await panel.waitFor({ state: "detached" });
   console.log("Panel reversal and reduced motion passed");
+  user = "unit-author";
+  await p.goto(origin + "/import");
+  await click("Try the split-oil example");
+  await click("Preview recipe");
+  await click("Edit");
+  await p.locator("summary").first().click();
+  await p.getByRole("combobox", { name: "Display unit" }).selectOption("kg");
+  await click("Save");
+  await expectVisibility(false);
+  await visibility.click();
+  await click("Make public");
+  await expectVisibility(true);
+  const publishedUnits = await p
+    .getByText("View public recipe")
+    .getAttribute("href");
+  user = "unit-reader";
+  await p.goto(origin + publishedUnits);
+  await p.locator(".ingredient").first().getByText("0.4 kg").waitFor();
+  await p.locator(".amount").first().click();
+  await p.getByLabel("Unit for Cooked potatoes").selectOption("g");
+  await p.locator(".ingredient").first().getByText("400 g").waitFor();
+  await p.reload();
+  await p.locator(".ingredient").first().getByText("400 g").waitFor();
+  user = "fresh";
+  await p.reload();
+  await p.locator(".ingredient").first().getByText("0.4 kg").waitFor();
+  console.log(
+    "Whole-item suggestion and independent author/reader units passed",
+  );
+  Object.assign(env, {
+    VISION_PROVIDER: "openai",
+    VISION_API_KEY: "fixture",
+    VISION_IMPORT_LIMIT: "3",
+  });
+  await p.goto(origin + "/import");
+  await fill("Recipe JSON", "unfinished");
+  await click("Scan with OpenAI");
+  await width();
+  await p.route("**/api/capture", async (route) => {
+    const data = route.request().postDataJSON();
+    assert.ok(
+      data.text === "Beans" ||
+        data.image.startsWith("data:image/jpeg;base64,/9j/"),
+    );
+    await route.fulfill({
+      json: {
+        json: readFileSync("src/example.json", "utf8"),
+        errors: [],
+        warnings: [],
+      },
+    });
+  });
+  await click("Text");
+  await fill("Recipe text", "Beans");
+  await click("Send to OpenAI");
+  await p.getByText(/Check the transcription/).waitFor();
+  await p.reload();
+  assert.match(await imported(), /Crisp skillet potatoes/);
+  await click("Paste recipe JSON");
+  assert.equal(await imported(), "unfinished");
+  await click("Scan with OpenAI");
+  await click("Discard changes");
+  const fixture = await p.screenshot({ type: "png" });
+  await p.locator('input[type="file"]').setInputFiles({
+    name: "mock.png",
+    mimeType: "image/png",
+    buffer: fixture,
+  });
+  await click("Send to OpenAI");
+  await p.getByText(/Check the transcription/).waitFor();
+  await click("Preview recipe");
+  await p.getByRole("heading", { name: "Crisp skillet potatoes" }).waitFor();
+  await p.getByLabel("Batch multiplier").selectOption("2");
+  for (const media of ["screen", "print"]) {
+    await p.emulateMedia({ media });
+    const method = await p.locator(".step").allInnerTexts();
+    assert.match(method[0], /20 mL/);
+    assert.match(method[1], /40 mL/);
+    assert.match(await p.locator(".list").innerText(), /60 mL/);
+  }
+  await p.emulateMedia({ media: "screen" });
+  await click("Start cooking");
+  assert.match(await p.locator(".cook").innerText(), /20 mL/);
+  await click("Done");
+  assert.match(await p.locator(".cook").innerText(), /40 mL/);
+  console.log(
+    "Hosted text and image, independent JSON work, doubled split in print and cooking passed",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Private edits, anonymous read, private access denial and independent copy passed",

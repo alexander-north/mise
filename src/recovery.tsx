@@ -101,6 +101,7 @@ export function useRecovery<T>(session: Session, initial: T, path: string) {
     warn(false);
   }
   return {
+    discard,
     value: entry?.value ?? initial,
     set,
     recovery: entry ? { path, id: entry.id } : undefined,

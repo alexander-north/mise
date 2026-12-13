@@ -1,3 +1,4 @@
+import { WholeOptions } from "./Adjust";
 import { Fold } from "./Motion";
 import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
@@ -144,6 +145,13 @@ function Controls({
             Scale recipe
           </button>
         </form>
+      )}
+      {scalable && valid && (
+        <WholeOptions
+          r={recipe}
+          ratio={ratio}
+          onPick={(_id, _n, factor) => set(String(base * factor))}
+        />
       )}
       {scalable ? (
         <small>

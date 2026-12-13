@@ -1,3 +1,4 @@
+import { capture, capacity, maxBody } from "./capture.ts";
 import { library } from "./library.ts";
 import { shortId } from "../src/paths.ts";
 import { z } from "zod";
@@ -13,6 +14,9 @@ type Bindings = {
   CLIENT_ID: string;
   CLIENT_SECRET: string;
   SESSION_SECRET: string;
+  VISION_PROVIDER?: string;
+  VISION_API_KEY?: string;
+  VISION_IMPORT_LIMIT?: string;
 };
 export type Env = {
   Bindings: Bindings;
@@ -58,6 +62,7 @@ app.get("/api/session", async (c) => {
   const user = await createAuthClient(c.env).getSession(c.req.raw);
   return c.json({
     signedIn: !!user,
+    hosted: capacity(c.env) > 0,
     // Stable across display-name changes without returning the identity subject.
     workspace: user
       ? Array.from(
@@ -103,6 +108,15 @@ const authenticated: MiddlewareHandler<Env> = async (c, next) => {
   c.set("name", user.name ?? "");
   await next();
 };
+app.post(
+  "/api/capture",
+  authenticated,
+  bodyLimit({
+    maxSize: maxBody,
+    onError: (c) => c.json({ error: "Image exceeds the upload limit." }, 413),
+  }),
+  capture,
+);
 app.use("/api/drafts/*", authenticated);
 app.put(
   "/api/profile",

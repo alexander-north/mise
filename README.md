@@ -2,6 +2,8 @@
 
 A mobile cookbook, recipe editor and kitchen print view. The Mise wordmark returns to the library. Switch between My recipes and Public recipes, start with New recipe, or choose Import from the profile dropdown. The machine-readable schema is served at `/api/schema/v1`.
 
+This is a public, owner-maintained project. Outside contributions are currently closed. See [LICENSE](LICENSE) for terms.
+
 ## Interface conventions
 
 - Keep the site free of modal dialogs. Use inline controls for adjustments and separate pages for creation, editing and import. Check 320 px phones, short landscape screens, touch targets and keyboard focus around the fixed cooking footer.
@@ -15,6 +17,16 @@ For account features, run `npm run identity -- <path-to-authorized-x-auth-v1-che
 
 The local browser test requires the pinned SDK and Chromium. Run `npx playwright install chromium` or set CHROME_PATH to an installed Chromium executable, then `npm run test:browser` after building. It uses disposable local test identities and SQLite. The ownership test skips without the SDK.
 
+## Recipe import
+
+Manual entry and **Paste recipe JSON** work without a model key. Copy instructions for the current schema and a complete example. JSON stays in the tab through validation and preview. **Scan with OpenAI** is optional and requires sign-in. The cook explicitly chooses to send text or one photo. Check the transcription before saving, especially handwritten numbers and repeated ingredients.
+
+Hosted imports default to off. To enable in a separate test environment, apply migration `0005_imports.sql`, set the Worker secret `VISION_API_KEY` and configure `VISION_PROVIDER=openai` and `VISION_IMPORT_LIMIT` as a positive integer. For example, `30` allows 30 provider attempts across all accounts for that database, including earlier reservations. Set the cap against current provider prices. It counts requests rather than dollars. Remove the provider setting to turn scans off.
+
+- The Worker reserves a slot atomically before dispatch. Each account gets three attempts per UTC day. Duplicate submissions by the same account on the same day are blocked, and failed attempts consume a slot. D1 keeps the account key, UTC day and a fingerprint only.
+- The browser accepts JPEG, PNG and WebP files up to 16 MB. It re-encodes one JPEG frame at up to 2048 pixels per side. The request is limited to 4 MiB. Text is limited to 12,000 characters and 16,000 UTF-8 bytes.
+- The server uses the [Responses API](https://developers.openai.com/api/docs/guides/structured-outputs) with `gpt-4.1-mini`, `store: false`, a 6,000-token output limit and a 60-second timeout. The full Mise validator runs after extraction and again before saving. Invalid totals remain editable. A provider error leaves the independent JSON path available.
+
 ## Deployment
 
 Configure the DB binding, custom domain route with custom_domain enabled, and Worker secrets for the five identity settings. Scope Cloudflare credentials to the deployment process. Check the target and pending migrations. Run `npx wrangler d1 migrations apply DB --remote` and `npm run deploy` only for an approved release. Verify /api/health, /api/session, a real browser login and public reads. For a compatible schema, use Wrangler rollback with the previous verified Worker version. Rolling back a Worker does not reverse D1 writes. After migration 0004, deploy only versions that filter on publication visibility. Older versions could show hidden recipes.
@@ -27,8 +39,10 @@ Configure the DB binding, custom domain route with custom_domain enabled, and Wo
 
 ## Review limits
 
-- Imports stay in the tab until explicitly saved. A sign-in initiated from an unsaved preview uses session storage for that redirect. Saved drafts and published snapshots are independent. New drafts are limited to 100 per account. Public links stay live after editing until the owner confirms Update public version or switches to Private. Public restores the same link with the current content after inline confirmation. Independent copies remain with their owners.
+- Unfinished manual entries, pasted text, JSON and previews use tab session storage scoped to a guest or signed-in account. Reloads and internal navigation retain them. Successful saves and explicit discard clear the matching work. A guest signing in from a pending form can carry it forward without replacing an existing account draft. Source photos are never cached. Closing a tab can lose unfinished work. If storage is blocked, the UI warns about the risk.
+- Saved drafts and published snapshots are independent. New drafts are limited to 100 per account. Public links stay live after editing until the owner confirms Update public version or switches to Private. Public restores the same link with the current content after inline confirmation. Independent copies remain with their owners.
 - New recipe and Edit share the recipe layout. Choose an exact amount, a decimal range, or a qualitative quantity. The unit dropdown preserves unfamiliar units on imported recipes. Only steps can specify some or remaining.
 - Step amounts use {ingredient-id} placeholders. Times and temperatures stay in the step text. An author needs to check free text for any quantities entered literally.
-- Adjust uses the original recipe units. Inline controls use the selected display unit. There are no ingredient density conversions or hosted image processing. Weight and volume factors follow [NIST Handbook 130](https://www.nist.gov/system/files/documents/2025/12/23/2026_HB130-IV_A_UPLR-20251215.pdf#page=42).
+- Adjust and inline controls use the reader's chosen unit, then the author's optional `displayUnit`, then the original `unit`. The recipe and all allocations stay in source units. Metric and US presets preserve the measurement type. Author defaults clears per-recipe overrides.
+- Cross-type choices are estimates for exact, unqualified matches only. [King Arthur Baking’s chart](https://www.kingarthurbaking.com/learn/ingredient-weight-chart) gives 120 g per US cup of all-purpose flour, 198 g for granulated white sugar and 28 g per quarter cup of cornstarch. Preparation notes disable these estimates. Generic cups and spoons have no assumed convention. Weight and volume factors follow [NIST Handbook 130](https://www.nist.gov/system/files/documents/2025/12/23/2026_HB130-IV_A_UPLR-20251215.pdf#page=42).
 - This project uses React Router, Vite, Tailwind, Hono and Cloudflare Workers. Fraunces and DM Sans are self-hosted via Fontsource. Font licences are in public/.

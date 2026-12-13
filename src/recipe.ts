@@ -97,6 +97,12 @@ export function yieldText(r: Recipe, scale: number) {
     fmt(amount * scale) +
     (max ? "–" + fmt(max * scale) : "") +
     " " +
-    (scale * amount > 1 && unit.endsWith("batch") ? unit + "es" : unit)
+    (scale * amount > 1 && unit.endsWith("batch")
+      ? unit + "es"
+      : scale * amount === 1 &&
+          !max &&
+          /^(servings|portions|pieces|pancakes|cookies|muffins)$/i.test(unit)
+        ? unit.slice(0, -1)
+        : unit)
   );
 }

@@ -18,6 +18,7 @@ test(
         readFileSync("migrations/0002_library.sql", "utf8") +
         readFileSync("migrations/0003_authors.sql", "utf8") +
         readFileSync("migrations/0004_visibility.sql", "utf8") +
+        readFileSync("migrations/0005_imports.sql", "utf8") +
         readFileSync("examples/demo.sql", "utf8"),
     );
     const DB = {
@@ -265,6 +266,77 @@ test(
     );
     assert.match(await (await req("", info)).text(), /Chef Apple/);
     assert.deepEqual(await read(), JSON.parse(updated));
+    const scan = (user: string, text: string) =>
+      req(user, "capture", "POST", JSON.stringify({ text }));
+    assert.equal((await scan("a", "text")).status, 503);
+    Object.assign(env, {
+      VISION_PROVIDER: "openai",
+      VISION_API_KEY: "test",
+      VISION_IMPORT_LIMIT: "4",
+    });
+    assert.equal((await scan("", "text")).status, 401);
+    assert.equal(
+      (await req("a", "capture", "POST", "{}", 1, "https://other.invalid"))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await req(
+          "a",
+          "capture",
+          "POST",
+          JSON.stringify({ image: "https://example.org/" }),
+        )
+      ).status,
+      400,
+    );
+    assert.equal((await scan("a", "a".repeat(12001))).status, 400);
+    const original = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, "https://api.openai.com/v1/responses");
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.store, false);
+      assert.equal(body.text.format.strict, true);
+      calls++;
+      return Response.json({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [
+              calls === 3
+                ? { type: "refusal" }
+                : {
+                    type: "output_text",
+                    text:
+                      calls === 2
+                        ? sample.replace('"amount": 20', '"amount": 25')
+                        : sample,
+                  },
+            ],
+          },
+        ],
+      });
+    };
+    try {
+      const statuses = await Promise.all(
+        [1, 2].map(async () => (await scan("a", "test")).status),
+      );
+      assert.deepEqual(statuses.sort(), [200, 429]);
+      assert.match(
+        await (await scan("a", "Contradictory split")).text(),
+        /5 mL excess/,
+      );
+      assert.equal((await scan("a", "Incomplete")).status, 502);
+      assert.equal((await scan("a", "Over daily quota")).status, 429);
+      assert.equal((await scan("b", "test")).status, 200);
+      assert.equal((await scan("c", "test")).status, 429);
+      assert.equal(calls, 4);
+    } finally {
+      globalThis.fetch = original;
+    }
     sqlite.close();
   },
 );

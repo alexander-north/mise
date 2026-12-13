@@ -7,6 +7,7 @@ import type { Recipe } from "./recipe";
 import type { Recovery } from "./recovery";
 export type Session = {
   workspace?: string;
+  hosted?: boolean;
   signedIn: boolean;
   login: boolean;
   name?: string;

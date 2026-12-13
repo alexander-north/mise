@@ -1,5 +1,5 @@
 import { recipePath } from "./paths";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import type { Recipe } from "./recipe";
 export type Session = { signedIn: boolean; login: boolean; name?: string };
@@ -27,89 +27,6 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
 }
 export const message = (e: unknown) =>
   e instanceof Error ? e.message : "Please try again.";
-export function Notebook({
-  session,
-  close,
-  redirect,
-}: {
-  session: Session;
-  close: () => void;
-  redirect?: () => void;
-}) {
-  const [list, setList] = useState<(Draft & { title: string })[]>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (session.signedIn)
-      api<(Draft & { title: string })[]>("drafts")
-        .then(setList)
-        .catch((e) => setError(message(e)));
-  }, [session.signedIn]);
-  if (!session.signedIn)
-    return (
-      <div className="account">
-        <p>
-          Sign in to keep private drafts and publish recipes when you’re ready.
-        </p>
-        {session.login ? (
-          <>
-            {redirect && (
-              <p>
-                Your preview will stay in this tab through sign-in. Save it when
-                you return.
-              </p>
-            )}
-            <a
-              className="primary"
-              onClick={redirect}
-              href={
-                "/auth/login?returnTo=" +
-                encodeURIComponent(location.pathname + location.search)
-              }
-            >
-              Sign in with North Star
-            </a>
-          </>
-        ) : (
-          <a className="primary" href="https://mise.northstarsoftware.com">
-            Open Mise on the main site
-          </a>
-        )}
-      </div>
-    );
-  return (
-    <div className="account">
-      <p>Signed in{session.name ? " as " + session.name : ""}</p>
-      {error ? (
-        <p role="alert">{error}</p>
-      ) : !list ? (
-        <p>Loading…</p>
-      ) : list.length === 0 ? (
-        <p>Use Import to add your first recipe.</p>
-      ) : (
-        list.map((d) => (
-          <Link
-            className="entry"
-            onClick={close}
-            key={d.id}
-            to={recipePath("draft", d.id, d.title)}
-          >
-            {d.title}
-            <small>
-              {!d.slug
-                ? "Private draft"
-                : d.revision === d.live
-                  ? "Published"
-                  : "Unpublished changes"}
-            </small>
-          </Link>
-        ))
-      )}
-      <form method="post" action="/auth/logout">
-        <button className="outline">Sign out</button>
-      </form>
-    </div>
-  );
-}
 export function DraftActions({
   units,
   doc,
@@ -214,8 +131,8 @@ export function DraftActions({
             ) : (
               <div>
                 <p>
-                  This recipe and byline will appear in Public recipes. Anyone
-                  can read and copy it.{" "}
+                  Public recipes from this account share one author page, even
+                  if you use a different byline. Anyone can read and copy it.{" "}
                   {draft.slug
                     ? "This will update the existing public link."
                     : ""}

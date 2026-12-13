@@ -1,6 +1,11 @@
 # Mise
 
-A mobile cookbook, recipe editor and kitchen print view. The Mise wordmark returns to the library. Switch between My recipes and Public recipes, or start with New recipe or Import. The public demo uses a 220 g noodle batch cooked in two pans. The machine-readable schema is served at `/api/schema/v1`.
+A mobile cookbook, recipe editor and kitchen print view. The Mise wordmark returns to the library. Switch between My recipes and Public recipes, start with New recipe, or choose Import from the profile dropdown. The machine-readable schema is served at `/api/schema/v1`.
+
+## Interface conventions
+
+- Keep the site free of modal dialogs. Use inline controls for adjustments and separate pages for creation, editing and import. Check 320 px phones, short landscape screens, touch targets and keyboard focus around the fixed cooking footer.
+- In Cook mode, the active step is the first incomplete step. The dashed outline shows the viewed step. Done marks only the viewed step and returns to the first incomplete step. Undo reverses a check. Progress stays in the current recipe view until a reload or navigation away.
 
 ## Local setup
 
@@ -16,6 +21,7 @@ Configure the DB binding, custom domain route with custom_domain enabled, and Wo
 
 ## Library and sharing
 
+- Public author pages use opaque IDs rather than account identifiers. Recipes published under different bylines from the same account appear together. Optional sample data in `examples/demo.sql` creates two fictional author profiles and three recipes. The sample profiles have no sign-in credentials. Apply only once after migrations on an empty demo database.
 - Public routes take the form `/r/<id>-<title>`. Only the stable ID is used for lookup. Publication lists a snapshot with a public byline and any source URL. Sharing a draft link does not grant access. Unsaved preview paths are local to the tab.
 - A signed-in copy creates an independent private recipe. Hearts are reversible and counted once per account. Signed-in readers save units per recipe in D1. Guest preferences on public recipes stay in local storage. Tap an ingredient amount to scale by that ingredient or change the display unit. In Cook mode only unit changes are available.
 

@@ -83,13 +83,16 @@ function Controls({
     resize && typeof i.amount === "number" && i.scaling !== "fixed";
   return (
     <div className="inline-controls">
-      <button
-        className="close"
-        aria-label="Close quantity controls"
-        onClick={close}
-      >
-        <X size={18} />
-      </button>
+      <div className="unit-line">
+        <UnitSelect i={i} prefs={prefs} />
+        <button
+          className="close"
+          aria-label="Close quantity controls"
+          onClick={close}
+        >
+          <X size={18} />
+        </button>
+      </div>
       {scalable && (
         <form
           onSubmit={(e) => {
@@ -130,7 +133,6 @@ function Controls({
       ) : resize ? (
         <small>Fixed or unmeasured quantities can’t set the batch.</small>
       ) : null}
-      <UnitSelect i={i} prefs={prefs} />
     </div>
   );
 }

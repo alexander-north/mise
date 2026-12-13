@@ -10,20 +10,21 @@ import type { Recipe } from "../src/recipe.ts";
 
 export const library = new Hono<Env>();
 library.get("/library", async (c) => {
+  const author = c.req.query("author") ?? "";
   const offset = Number(c.req.query("offset") ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0)
     return c.json({ error: "Invalid offset" }, 400);
   const rows = await c.env.DB.prepare(
-    `SELECT slug,byline,json_extract(document,'$.title') AS title,
+    `SELECT slug,byline,a.public_id AS authorId,a.demo AS demo,json_extract(document,'$.title') AS title,
  substr(json_extract(document,'$.description'),1,200) AS description,
  json_array_length(document,'$.steps') AS steps,
  (SELECT count(*) FROM hearts h WHERE h.recipe_key=p.recipe_id) AS hearts
- FROM publications p ORDER BY published_at DESC,slug LIMIT 51 OFFSET ?`,
+ FROM publications p JOIN recipes r ON r.id=p.recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE (?='' OR a.public_id=?) ORDER BY published_at DESC,slug LIMIT 51 OFFSET ?`,
   )
-    .bind(offset)
+    .bind(author, author, offset)
     .all();
   const cards = rows.results.slice(0, 50);
-  if (!offset) {
+  if (!offset && (!author || author === "mise")) {
     const hearts = await c.env.DB.prepare(
       "SELECT count(*) AS n FROM hearts WHERE recipe_key=?",
     )
@@ -31,6 +32,8 @@ library.get("/library", async (c) => {
       .first<number>("n");
     cards.unshift({
       slug: demoId,
+      authorId: "mise",
+      demo: 1,
       title: demo.title,
       description: demo.description,
       byline: demoByline,
@@ -67,6 +70,8 @@ library.on(["GET", "PUT"], "/info/:kind/:id", async (c) => {
   }
   type RecordRow = {
     key: string;
+    authorId?: string;
+    demo?: number;
     author: string;
     document: string;
     byline: string;
@@ -77,13 +82,15 @@ library.on(["GET", "PUT"], "/info/:kind/:id", async (c) => {
       ? {
           key: demoId,
           author: "demo",
+          authorId: "mise",
+          demo: 1,
           document: JSON.stringify(demo),
           byline: demoByline,
           slug: demoId,
         }
       : kind === "r"
         ? await c.env.DB.prepare(
-            "SELECT recipe_id AS key,owner_id AS author,document,byline,slug FROM publications JOIN recipes ON id=recipe_id WHERE slug=?",
+            "SELECT recipe_id AS key,r.owner_id AS author,a.public_id AS authorId,a.demo AS demo,document,byline,slug FROM publications JOIN recipes r ON r.id=recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE slug=?",
           )
             .bind(id)
             .first<RecordRow>()
@@ -161,6 +168,8 @@ library.on(["GET", "PUT"], "/info/:kind/:id", async (c) => {
     hearts: counts?.hearts ?? 0,
     liked: !!counts?.liked,
     byline: row.byline,
+    authorId: row.authorId,
+    demo: !!row.demo,
     ownerDraft: reader === row.author ? key : undefined,
     units: Object.fromEntries(choices.map((x) => [x.ingredient, x.unit])),
   });

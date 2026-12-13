@@ -18,7 +18,7 @@ import {
   Printer,
   Share2,
   SlidersHorizontal,
-  UserRound,
+  Check,
   X,
   ExternalLink,
   Pencil,
@@ -28,7 +28,6 @@ import { schema, fmt, yieldText, type Recipe, type Ingredient } from "./recipe";
 import { demoId, demoByline, pathId, recipePath, shortId } from "./paths";
 import {
   api,
-  Notebook,
   DraftActions,
   message,
   type Session,
@@ -38,9 +37,10 @@ import {
 import { Adjust, batchOnly } from "./Adjust";
 import { Editor } from "./Editor";
 import { ImportRecipe } from "./ImportRecipe";
-import { Modal } from "./Modal";
+import { Brand, Profile, WritingPage, Create, loginHref } from "./Navigation";
+import { JumpBar } from "./StepTracker";
 import { Ingredients, Instructions } from "./Ingredients";
-import { Home, Brand } from "./Home";
+import { Home } from "./Home";
 import { readRecipe } from "./import";
 import type { Units } from "./units";
 import demoData from "./pad-thai.json";
@@ -49,6 +49,8 @@ import "./review.css";
 
 const demo = schema.parse(demoData);
 type Info = {
+  authorId?: string;
+  demo?: boolean;
   byline?: string;
   ownerDraft?: string;
   units: Units;
@@ -57,37 +59,6 @@ type Info = {
 };
 type Actions = { session: Session; preview: (d: Document) => void };
 type View = Actions & { doc: Document; info?: Info };
-function JumpBar({
-  step,
-  total,
-  change,
-}: {
-  step: number;
-  total: number;
-  change: (n: number) => void;
-}) {
-  const active = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [step]);
-  return (
-    <div className="jump" role="group" aria-label="Jump to step">
-      {Array.from({ length: total }, (_, n) => (
-        <button
-          aria-label={"Go to step " + (n + 1)}
-          key={n}
-          ref={step === n ? active : null}
-          className={n < step ? "past" : ""}
-          aria-current={step === n ? "step" : undefined}
-          onClick={() => change(n)}
-        >
-          {n + 1}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function Cookbook({ doc, info, session, preview }: View) {
   const nav = useNavigate(),
     location = useLocation();
@@ -125,9 +96,31 @@ function Cookbook({ doc, info, session, preview }: View) {
   const [scale, resize] = useState(1);
   const [step, go] = useState(-1);
   const [list, showList] = useState(false);
-  const [modal, show] = useState(
-    location.state?.edit && !source ? "Edit recipe" : "",
-  );
+  const [adjust, setAdjust] = useState(false);
+  const [complete, mark] = useState<number[]>([]);
+  const active = r.steps.findIndex((_, i) => !complete.includes(i));
+  const finished = active === -1;
+  const [prompt, ask] = useState("");
+  function beforeLogin() {
+    if (dirty && !draft)
+      sessionStorage.setItem(
+        "mise.pending." + location.pathname,
+        JSON.stringify(r),
+      );
+  }
+  function toggleStep() {
+    const undo = complete.includes(step);
+    const next = undo
+      ? complete.filter((i) => i !== step)
+      : [...complete, step];
+    mark(next);
+    const first = r.steps.findIndex((_, n) => !next.includes(n));
+    change(first < 0 ? step : first);
+  }
+  const mode = useParams().mode;
+  const base = mode
+    ? location.pathname.slice(0, -mode.length - 1)
+    : location.pathname;
   const [done, check] = useState<string[]>([]);
   const [hover, focus] = useState("");
   const [copying, startCopy] = useState(false);
@@ -180,7 +173,7 @@ function Cookbook({ doc, info, session, preview }: View) {
   }
   async function heart() {
     if (!session.signedIn) {
-      show("Sign in to heart");
+      ask("Sign in to give this recipe a heart.");
       return;
     }
     working(true);
@@ -219,7 +212,7 @@ function Cookbook({ doc, info, session, preview }: View) {
   }
   async function copy() {
     if (!session.signedIn) {
-      show("Sign in to copy");
+      ask("Sign in, then choose Make a private copy to save it in My recipes.");
       return;
     }
     if (copying) return;
@@ -249,7 +242,7 @@ function Cookbook({ doc, info, session, preview }: View) {
     window.scrollTo(0, 0);
   }
   function apply(recipe: Recipe, w: string[]) {
-    show("");
+    setAdjust(false);
     preview({ recipe, warnings: w, draft, dirty: true, initialUnits: units });
   }
   const prefs = {
@@ -277,31 +270,50 @@ function Cookbook({ doc, info, session, preview }: View) {
       ? "You" + (session.name ? " · " + session.name : "")
       : "You · unsaved";
   function startEdit() {
-    if (source && info?.ownerDraft) {
-      nav(recipePath("draft", info.ownerDraft, r.title), {
-        state: { edit: true },
-      });
-      return;
-    }
-    show("Edit recipe");
+    const dest =
+      source && info?.ownerDraft
+        ? recipePath("draft", info.ownerDraft, r.title)
+        : base;
+    nav(dest + "/edit");
+  }
+  if (mode === "edit" || mode === "json") {
+    return (
+      <WritingPage
+        session={session}
+        title={mode === "edit" ? "Edit recipe" : "Edit recipe JSON"}
+        back={base}
+      >
+        {source && (
+          <p className="fine">
+            Your edits open as a private preview. The original will stay
+            unchanged.
+          </p>
+        )}
+        {mode === "edit" ? (
+          <Editor source={r} apply={apply} />
+        ) : (
+          <ImportRecipe text={text} edit={edit} preview={apply} />
+        )}
+      </WritingPage>
+    );
   }
   return (
     <main>
       <header className="row">
         <Brand />
         {cooking ? (
-          <button onClick={() => change(-1)}>
-            <X />
-            Exit Cook mode
-          </button>
+          <div className="cook-nav">
+            <button onClick={() => change(-1)}>
+              <X />
+              Exit Cook mode
+            </button>
+            <Profile session={session} beforeLogin={beforeLogin} />
+          </div>
         ) : (
           <nav className="recipe-nav">
             <button aria-label="Print" onClick={() => window.print()}>
               <Printer />
               <span>Print</span>
-            </button>
-            <button aria-label="Account" onClick={() => show("Account")}>
-              <UserRound />
             </button>
             <button
               aria-label="Share link"
@@ -316,9 +328,18 @@ function Cookbook({ doc, info, session, preview }: View) {
               <Share2 />
               <span>{copied ? "Copied" : "Share"}</span>
             </button>
+            <Profile session={session} beforeLogin={beforeLogin} />
           </nav>
         )}
       </header>
+      {prompt && (
+        <p className="notice" role="status">
+          {prompt}{" "}
+          <a href={loginHref(session)} onClick={beforeLogin}>
+            Sign in with North Star
+          </a>
+        </p>
+      )}
       {error && (
         <div className="error" role="alert">
           {error}
@@ -334,11 +355,51 @@ function Cookbook({ doc, info, session, preview }: View) {
           <p>
             {r.title} · {label}
           </p>
-          <JumpBar step={step} total={r.steps.length} change={change} />
+          <JumpBar
+            active={active}
+            completed={complete}
+            step={step}
+            total={r.steps.length}
+            change={change}
+          />
           <section aria-live="polite">
-            <div className="eyebrow">
-              Step {step + 1} of {r.steps.length}
+            <div className="tracker-info">
+              <div className="eyebrow">
+                {finished
+                  ? "All steps done"
+                  : step === active
+                    ? "Step " + (step + 1) + " of " + r.steps.length
+                    : (complete.includes(step) ? "Completed" : "Preview") +
+                      " · Step " +
+                      (step + 1)}
+              </div>
+              {!finished && step !== active ? (
+                <button onClick={() => change(active)}>
+                  Back to step {active + 1}
+                </button>
+              ) : (
+                <small>
+                  {complete.length} of {r.steps.length} done
+                </small>
+              )}
             </div>
+            {finished && (
+              <div className="finish-row">
+                <button
+                  className="outline"
+                  onClick={() => {
+                    mark([]);
+                    check([]);
+                    change(0);
+                  }}
+                >
+                  Cook again
+                </button>
+                <button className="outline" onClick={toggleStep}>
+                  Undo step {step + 1}
+                </button>
+              </div>
+            )}
             {list ? (
               <>
                 <h1>Ingredients</h1>
@@ -362,15 +423,17 @@ function Cookbook({ doc, info, session, preview }: View) {
               <ListChecks />
               {list ? "Step " + (step + 1) : "Ingredients"}
             </button>
-            <button
-              className="primary"
-              onClick={() =>
-                change(step === r.steps.length - 1 ? -1 : step + 1)
-              }
-            >
-              {step === r.steps.length - 1 ? "Finish" : "Next"}
-              <ArrowRight />
-            </button>
+            {finished ? (
+              <button className="primary" onClick={() => change(-1)}>
+                Finish
+                <Check />
+              </button>
+            ) : (
+              <button className="primary" disabled={list} onClick={toggleStep}>
+                {complete.includes(step) ? "Undo" : "Done"}
+                <Check />
+              </button>
+            )}
           </footer>
         </article>
       )}
@@ -392,7 +455,18 @@ function Cookbook({ doc, info, session, preview }: View) {
           <h1>{r.title}</h1>
           <div className="byline">
             <span>
-              By {owner}
+              By{" "}
+              <Link
+                className="author-link"
+                to={
+                  source && info?.authorId
+                    ? "/author/" + info.authorId
+                    : "/?view=mine"
+                }
+              >
+                {owner}
+              </Link>
+              {info?.demo ? " · Demo" : ""}
               {source && info?.ownerDraft ? " (you)" : ""}
             </span>
             {r.sourceUrl && (
@@ -421,7 +495,10 @@ function Cookbook({ doc, info, session, preview }: View) {
             doc={doc}
             session={session}
             update={update}
-            openAccount={() => show("Account")}
+            openAccount={() => {
+              beforeLogin();
+              window.location.assign(loginHref(session));
+            }}
           />
         )}
         {warnings.length > 0 && (
@@ -446,7 +523,11 @@ function Cookbook({ doc, info, session, preview }: View) {
               ))}
             </select>
             <b className={batchOnly(r) ? "paper-only" : ""}>{label}</b>
-            <button className="adjust" onClick={() => show("Adjust batch")}>
+            <button
+              className="adjust"
+              aria-expanded={adjust}
+              onClick={() => setAdjust(!adjust)}
+            >
               <SlidersHorizontal />
               Adjust
             </button>
@@ -456,13 +537,39 @@ function Cookbook({ doc, info, session, preview }: View) {
               <Pencil />
               Edit
             </button>
-            <button className="primary" onClick={() => change(0)}>
+            <button
+              className="primary"
+              onClick={() => change(finished ? 0 : active)}
+            >
               <ChefHat />
-              Start cooking
+              {complete.length && !finished ? "Resume" : "Start cooking"}
               <ArrowRight />
             </button>
           </div>
         </div>
+        {adjust && (
+          <section className="adjust-box">
+            <div className="row">
+              <h2>Adjust batch</h2>
+              <button
+                aria-label="Close adjustment"
+                className="outline"
+                onClick={() => setAdjust(false)}
+              >
+                <X />
+              </button>
+            </div>
+            <Adjust
+              key={scale}
+              r={r}
+              scale={scale}
+              apply={(v) => {
+                resize(v);
+                setAdjust(false);
+              }}
+            />
+          </section>
+        )}
         {source && (
           <button className="copy-action" disabled={copying} onClick={copy}>
             <Copy />
@@ -493,7 +600,7 @@ function Cookbook({ doc, info, session, preview }: View) {
         </div>
         <div className="extras">
           {!source && (
-            <button onClick={() => show("Paste recipe JSON")}>Edit JSON</button>
+            <button onClick={() => nav(base + "/json")}>Edit JSON</button>
           )}
           <a
             download="mise-recipe.json"
@@ -506,47 +613,6 @@ function Cookbook({ doc, info, session, preview }: View) {
           </a>
         </div>
       </article>
-      {modal && (
-        <Modal title={modal} close={() => show("")}>
-          {modal === "Edit recipe" ? (
-            <>
-              {source && (
-                <p className="fine">
-                  Your edits open as a private preview. The original will stay
-                  unchanged.
-                </p>
-              )}
-              <Editor source={r} apply={apply} />
-            </>
-          ) : modal === "Paste recipe JSON" ? (
-            <ImportRecipe text={text} edit={edit} preview={apply} />
-          ) : modal === "Adjust batch" ? (
-            <Adjust
-              r={r}
-              scale={scale}
-              apply={(v) => {
-                resize(v);
-                show("");
-              }}
-            />
-          ) : (
-            <Notebook
-              session={session}
-              close={() => show("")}
-              redirect={
-                dirty && !draft
-                  ? () => {
-                      sessionStorage.setItem(
-                        "mise.pending." + location.pathname,
-                        JSON.stringify(r),
-                      );
-                    }
-                  : undefined
-              }
-            />
-          )}
-        </Modal>
-      )}
     </main>
   );
 }
@@ -654,12 +720,23 @@ function App() {
   }
   if (!session) return <div className="sheet">Opening Mise…</div>;
   const props = { session, preview };
-  const local = previews.current.get(location.pathname);
+  const local = previews.current.get(
+    location.pathname.replace(/\/(edit|json)$/, ""),
+  );
   return (
     <Routes>
-      <Route path="/" element={<Home {...props} />} />
       <Route
-        path="/preview/:id"
+        path="/"
+        element={<Home key={location.pathname} session={session} />}
+      />
+      <Route
+        path="/author/:author"
+        element={<Home key={location.pathname} session={session} />}
+      />
+      <Route path="/new" element={<Create manual {...props} />} />
+      <Route path="/import" element={<Create {...props} />} />
+      <Route
+        path="/preview/:id/:mode?"
         element={
           local ? (
             <Cookbook key={location.key} doc={local} {...props} />
@@ -672,10 +749,13 @@ function App() {
         }
       />
       <Route
-        path="/draft/:id"
+        path="/draft/:id/:mode?"
         element={<Saved key={location.key} privateDraft {...props} />}
       />
-      <Route path="/r/:id" element={<Saved key={location.key} {...props} />} />
+      <Route
+        path="/r/:id/:mode?"
+        element={<Saved key={location.key} {...props} />}
+      />
       <Route
         path="*"
         element={

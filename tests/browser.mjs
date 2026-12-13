@@ -10,7 +10,9 @@ import { createCookieCodec, sessionCookie } from "../worker/.sdk/cookies.ts";
 const db = new DatabaseSync(":memory:");
 db.exec(
   readFileSync("migrations/0001_recipes.sql", "utf8") +
-    readFileSync("migrations/0002_library.sql", "utf8"),
+    readFileSync("migrations/0002_library.sql", "utf8") +
+    readFileSync("migrations/0003_authors.sql", "utf8") +
+    readFileSync("examples/demo.sql", "utf8"),
 );
 const DB = {
   prepare: (sql) => ({
@@ -85,7 +87,9 @@ try {
       await route.fulfill({
         path:
           "dist" +
-          (url.pathname.startsWith("/assets/") ? url.pathname : "/index.html"),
+          (url.pathname.startsWith("/assets/") || url.pathname === "/caret.svg"
+            ? url.pathname
+            : "/index.html"),
       });
   });
   const click = (name) =>
@@ -100,8 +104,21 @@ try {
     );
   await p.goto(origin);
   await width();
-  await click("Import");
-  await click("Enter manually");
+  await click("Account");
+  assert.equal(await p.getByRole("button", { name: "Sign out" }).count(), 1);
+  await p.getByRole("link", { name: "Import" }).click();
+  await p.locator(".import").waitFor();
+  assert.match(p.url(), /\/import$/);
+  await p.locator(".brand").click();
+  await click("Public recipes");
+  await p.getByRole("link", { name: "June Park" }).first().click();
+  await p.locator(".author-heading h1").waitFor();
+  assert.equal(await p.locator(".recipe-card").count(), 2);
+  await p.locator(".brand").click();
+  await p.getByRole("link", { name: "New recipe" }).click();
+  await p.locator(".editor").waitFor();
+  assert.match(p.url(), /\/new$/);
+  assert.equal(await p.locator('dialog,[role="dialog"]').count(), 0);
   await fill("Recipe title", "Kitchen test");
   await fill("Source URL (optional)", "https://example.org/kitchen");
   await fill("Ingredient name", "Apples");
@@ -172,6 +189,40 @@ try {
   await click("Scale recipe");
   assert.match(await p.locator(".ingredient").first().innerText(), /115 g/);
   await click("Start cooking");
+  const track = async (active, view, completed) => {
+    const text = (sel) => p.locator(".jump " + sel).allTextContents();
+    assert.deepEqual(
+      await text('[aria-current="step"]'),
+      active ? [String(active)] : [],
+    );
+    assert.deepEqual(await text('[aria-pressed="true"]'), [String(view)]);
+    assert.deepEqual(await text(".complete"), completed.map(String));
+  };
+  await track(1, 1, []);
+  await click("Go to step 5");
+  await track(1, 5, []);
+  await click("Go to step 1");
+  await click("Done");
+  await track(2, 2, [1]);
+  await click("Go to step 6");
+  await track(2, 6, [1]);
+  await click("Done");
+  await track(2, 2, [1, 6]);
+  await click("Go to step 6");
+  await click("Undo");
+  await track(2, 2, [1]);
+  await click("Go to step 6");
+  await click("Done");
+  for (const n of [2, 3, 4, 5]) await click("Done");
+  await track(7, 7, [1, 2, 3, 4, 5, 6]);
+  await click("Done");
+  await click("Done");
+  await track(0, 8, [1, 2, 3, 4, 5, 6, 7, 8]);
+  await click("Cook again");
+  await track(1, 1, []);
+  console.log(
+    "Nonlinear steps, undo, completion, profile and full-page authoring passed",
+  );
   await click("Go to step 4");
   await p.getByLabel("Unit for Neutral oil").selectOption("US fl oz");
   await p

@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { randomBytes } from "node:crypto";
 import app from "../worker/index.ts";
+import { readRecipe } from "../src/import.ts";
 const sample = readFileSync("src/example.json", "utf8");
 test(
   "isolated owner writes, private revisions and explicit publication",
@@ -14,7 +15,9 @@ test(
     const sqlite = new DatabaseSync(":memory:");
     sqlite.exec(
       readFileSync("migrations/0001_recipes.sql", "utf8") +
-        readFileSync("migrations/0002_library.sql", "utf8"),
+        readFileSync("migrations/0002_library.sql", "utf8") +
+        readFileSync("migrations/0003_authors.sql", "utf8") +
+        readFileSync("examples/demo.sql", "utf8"),
     );
     const DB = {
       prepare: (sql: string) => ({
@@ -77,6 +80,17 @@ test(
         env,
       );
     }
+    for (const slug of ["junemiso1", "junepear2", "nicobean3"]) {
+      const parsed = readRecipe(await (await req("", "public/" + slug)).text());
+      assert.ok(parsed.ok);
+      assert.deepEqual(parsed.warnings, []);
+    }
+    const authorPage = async (id: string) =>
+      (await (await req("", "library?author=" + id)).json()) as {
+        cards: { title: string; authorId: string }[];
+      };
+    assert.equal((await authorPage("june-park")).cards.length, 2);
+    assert.equal((await authorPage("nico-vale")).cards.length, 1);
     assert.equal((await req("", "drafts")).status, 401);
     assert.equal(
       (await req("a", "drafts/new", "PUT", sample, 1, "https://other.invalid"))
@@ -160,8 +174,15 @@ test(
     );
     for (const actor of ["a", "b", "a"])
       assert.equal((await req(actor, info, "PUT", heart)).status, 200);
-    const guest = await (await req("", info)).json();
+    const guest = (await (await req("", info)).json()) as { authorId: string };
+    assert.match(guest.authorId, /^[a-f0-9]{16}$/);
+    assert.deepEqual(
+      (await authorPage(guest.authorId)).cards.map((c) => c.title),
+      ["Crisp skillet potatoes"],
+    );
     assert.deepEqual(guest, {
+      authorId: guest.authorId,
+      demo: false,
       byline: "Mise cook",
       units: {},
       hearts: 2,

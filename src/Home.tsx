@@ -1,52 +1,23 @@
 import { useState, useEffect } from "react";
-import { Link, useSearchParams } from "react-router";
-import {
-  BookOpen,
-  Heart,
-  Plus,
-  ClipboardPaste,
-  UserRound,
-  ArrowUpRight,
-} from "lucide-react";
-import {
-  type Session,
-  type Document,
-  type Draft,
-  Notebook,
-  api,
-  message,
-} from "./notebook";
-import { Editor } from "./Editor";
-import { ImportRecipe } from "./ImportRecipe";
+import { Link, useParams, useSearchParams } from "react-router";
+import { Plus, ArrowUpRight, Heart, ArrowLeft } from "lucide-react";
+import { api, message, type Session, type Draft } from "./notebook";
 import { recipePath } from "./paths";
-import { Modal } from "./Modal";
+import { Brand, Profile, loginHref } from "./Navigation";
 type Card = Draft & {
   title: string;
   steps: number;
   hearts: number;
   description?: string;
+  authorId?: string;
+  demo?: number;
 };
-export function Brand() {
-  return (
-    <Link to="/" className="brand">
-      <BookOpen strokeWidth={1.8} size={28} />
-      Mise
-    </Link>
-  );
-}
-export function Home({
-  session,
-  preview,
-}: {
-  session: Session;
-  preview: (d: Document) => void;
-}) {
+export function Home({ session }: { session: Session }) {
   const [params, set] = useSearchParams();
-  const mine = params.get("view")
-    ? params.get("view") === "mine"
-    : session.signedIn;
-  const [modal, show] = useState("");
-  const [text, edit] = useState("");
+  const { author } = useParams();
+  const mine =
+    !author &&
+    (params.get("view") ? params.get("view") === "mine" : session.signedIn);
   const [error, fail] = useState("");
   const [page, load] = useState(0);
   const [cards, put] = useState<Card[]>();
@@ -58,7 +29,11 @@ export function Home({
     if (mine && !session.signedIn) return;
     const fetchCards = mine
       ? api<Card[]>("drafts").then((cards) => ({ cards, more: false }))
-      : api<{ cards: Card[]; more: boolean }>("library?offset=" + page * 50);
+      : api<{ cards: Card[]; more: boolean }>(
+          "library?offset=" +
+            page * 50 +
+            (author ? "&author=" + encodeURIComponent(author) : ""),
+        );
     fetchCards
       .then((data) => {
         if (!stale) {
@@ -72,51 +47,60 @@ export function Home({
     return () => {
       stale = true;
     };
-  }, [session.signedIn, mine, page]);
-  const apply = (recipe: Document["recipe"], warnings: string[]) =>
-    preview({ recipe, warnings, dirty: true });
+  }, [session.signedIn, mine, page, author]);
   return (
     <main className="home">
       <header className="row">
         <Brand />
-        <nav>
-          <button onClick={() => show("Paste recipe JSON")}>
-            <ClipboardPaste />
-            Import
-          </button>
-          <button aria-label="Account" onClick={() => show("Account")}>
-            <UserRound />
-          </button>
-        </nav>
+        <Profile session={session} />
       </header>
-      <div className="home-heading">
-        <div className="eyebrow">Kitchen notebook</div>
-        <div className="row">
-          <h1>Recipes</h1>
-          <button className="primary" onClick={() => show("New recipe")}>
-            <Plus />
-            New recipe
-          </button>
+      {author ? (
+        <div className="home-heading author-heading">
+          <Link to="/?view=public" className="back-link">
+            <ArrowLeft size={18} />
+            Public recipes
+          </Link>
+          {cards?.length ? (
+            <>
+              <h1>{cards[0].byline}</h1>
+              <p className="eyebrow">
+                {cards[0].demo ? "Demo author · " : ""}Public recipes
+              </p>
+            </>
+          ) : null}
         </div>
-      </div>
-      <div className="tabs">
-        {["My recipes", "Public recipes"].map((label, i) => (
-          <button
-            key={label}
-            aria-pressed={mine === (i === 0)}
-            onClick={() => {
-              load(0);
-              set({ view: i ? "public" : "mine" });
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      ) : (
+        <>
+          <div className="home-heading">
+            <div className="eyebrow">Kitchen notebook</div>
+            <div className="row">
+              <h1>Recipes</h1>
+              <Link className="primary new-recipe" to="/new">
+                <Plus />
+                New recipe
+              </Link>
+            </div>
+          </div>
+          <div className="tabs">
+            {["My recipes", "Public recipes"].map((label, i) => (
+              <button
+                key={label}
+                aria-pressed={mine === (i === 0)}
+                onClick={() => {
+                  load(0);
+                  set({ view: i ? "public" : "mine" });
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {mine && !session.signedIn ? (
         <div className="blank">
           <p>Sign in to see your private drafts and published recipes.</p>
-          <a className="primary" href="/auth/login?returnTo=/?view=mine">
+          <a className="primary" href={loginHref(session)}>
             Sign in with North Star
           </a>
         </div>
@@ -128,30 +112,25 @@ export function Home({
         <>
           {cards.length === 0 && (
             <div className="blank">
-              <h2>Start your collection</h2>
-              <p>
-                Create a recipe, import JSON or make a private copy from Public
-                recipes.
-              </p>
-              <button
-                className="outline"
-                onClick={() => set({ view: "public" })}
-              >
-                Browse public recipes
-              </button>
+              {author ? (
+                <h2>No public recipes found</h2>
+              ) : (
+                <>
+                  <h2>Start your collection</h2>
+                  <p>
+                    Create a recipe, import JSON or make a private copy from
+                    Public recipes.
+                  </p>
+                  <Link className="back-link" to="/?view=public">
+                    Browse public recipes
+                  </Link>
+                </>
+              )}
             </div>
           )}
           <div className="cards">
             {cards.map((card) => (
-              <Link
-                key={card.id ?? card.slug}
-                to={recipePath(
-                  mine ? "draft" : "r",
-                  mine ? card.id : card.slug!,
-                  card.title,
-                )}
-                className="recipe-card"
-              >
+              <article key={card.id ?? card.slug} className="recipe-card">
                 <div className="row">
                   <span className="eyebrow">
                     {mine
@@ -160,14 +139,38 @@ export function Home({
                         : card.revision === card.live
                           ? "Published"
                           : "Unpublished changes"
-                      : card.steps + " steps"}
+                      : (card.demo ? "Demo · " : "") +
+                        card.steps +
+                        (card.steps === 1 ? " step" : " steps")}
                   </span>
                   <ArrowUpRight size={19} />
                 </div>
-                <h2>{card.title}</h2>
+                <h2>
+                  <Link
+                    to={recipePath(
+                      mine ? "draft" : "r",
+                      mine ? card.id : card.slug!,
+                      card.title,
+                    )}
+                  >
+                    {card.title}
+                  </Link>
+                </h2>
                 {card.description && <p>{card.description}</p>}
                 <div className="card-bottom row">
-                  <span>By {mine ? "you" : card.byline}</span>
+                  <span>
+                    By{" "}
+                    {mine ? (
+                      "you"
+                    ) : (
+                      <Link
+                        className="author-link"
+                        to={"/author/" + card.authorId}
+                      >
+                        {card.byline}
+                      </Link>
+                    )}
+                  </span>
                   {card.slug && (
                     <span>
                       <Heart size={17} />
@@ -175,7 +178,7 @@ export function Home({
                     </span>
                   )}
                 </div>
-              </Link>
+              </article>
             ))}
           </div>
           {more && (
@@ -189,22 +192,6 @@ export function Home({
             </button>
           )}
         </>
-      )}
-      {modal && (
-        <Modal title={modal} close={() => show("")}>
-          {modal === "Account" ? (
-            <Notebook session={session} close={() => show("")} />
-          ) : modal === "New recipe" ? (
-            <Editor apply={apply} />
-          ) : (
-            <>
-              <ImportRecipe text={text} edit={edit} preview={apply} />
-              <button className="wide" onClick={() => show("New recipe")}>
-                Enter manually
-              </button>
-            </>
-          )}
-        </Modal>
       )}
     </main>
   );

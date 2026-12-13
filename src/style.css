@@ -24,9 +24,6 @@
     Arial,
     sans-serif;
 }
-body:has(dialog[open]) {
-  overflow: hidden;
-}
 main {
   width: min(1100px, 91%);
   margin: auto;
@@ -215,18 +212,6 @@ strong {
   font-weight: 700;
   color: var(--ink);
 }
-dialog {
-  margin: auto;
-  background: var(--paper);
-  color: var(--ink);
-  border-radius: 20px;
-  max-width: min(95vw, 510px);
-  width: 100%;
-  max-height: 86dvh;
-}
-dialog::backdrop {
-  background: #142a22a6;
-}
 .sheet {
   padding: 26px;
 }
@@ -346,8 +331,7 @@ footer {
   }
 }
 @media (max-width: 380px) {
-  footer button svg,
-  nav button svg {
+  footer button svg {
     display: none;
   }
   h1 {
@@ -373,7 +357,7 @@ footer {
   header,
   .cook,
   .tools button,
-  dialog[open],
+  .adjust-box,
   .eyebrow {
     display: none !important;
   }
@@ -545,9 +529,6 @@ a.primary {
   text-decoration: underline;
 }
 @media (max-width: 380px) {
-  nav button[aria-label="My recipes"] svg {
-    display: block;
-  }
   nav button {
     padding: 0 4px;
   }
@@ -559,9 +540,10 @@ a.primary {
 }
 .editor details {
   border-bottom: 1px solid var(--rule);
-  padding-block: 12px;
 }
 summary {
+  min-height: 44px;
+  padding-block: 12px;
   cursor: pointer;
   font-weight: 600;
 }

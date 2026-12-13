@@ -1,3 +1,4 @@
+import { Fold } from "./Motion";
 import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import {
@@ -192,22 +193,26 @@ export function Ingredients({
                   aria-expanded={open === i.id}
                   onClick={() => setOpen(open === i.id ? "" : i.id)}
                 >
-                  {value}
+                  <span key={value}>{value}</span>
                   <ChevronDown size={15} />
                 </button>
               ) : (
                 <b>{value}</b>
               )}
             </div>
-            {open === i.id && (
-              <Controls
-                key={i.id + prefs.units[i.id] + ":" + prefs.scale}
-                i={i}
-                prefs={prefs}
-                resize={resize}
-                close={() => setOpen("")}
-              />
-            )}
+            <Fold>
+              {open === i.id && (
+                <div>
+                  <Controls
+                    key={i.id + prefs.units[i.id] + ":" + prefs.scale}
+                    i={i}
+                    prefs={prefs}
+                    resize={resize}
+                    close={() => setOpen("")}
+                  />
+                </div>
+              )}
+            </Fold>
           </div>
         );
       })}
@@ -276,7 +281,9 @@ export function Instructions({
   function amount(u: Step["uses"][number]) {
     const i = r.ingredients.find((i) => i.id === u.ingredient)!;
     const value = (
-      <strong>{display(i, prefs.scale, u, prefs.units[i.id])}</strong>
+      <strong key={prefs.units[i.id] ?? i.unit}>
+        {display(i, prefs.scale, u, prefs.units[i.id])}
+      </strong>
     );
     const control =
       cooking && typeof u.amount === "number" ? (

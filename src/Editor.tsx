@@ -1,3 +1,4 @@
+import { Fold, AutoHeight } from "./Motion";
 import { useRef, useState } from "react";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
@@ -151,7 +152,7 @@ function AmountFields({
   const range = max !== undefined;
   const suffix = step && unit ? " (" + unit + ")" : "";
   return (
-    <>
+    <AutoHeight>
       <div className="field-grid">
         <label>
           {step ? "Step quantity" : "Quantity"}
@@ -210,7 +211,7 @@ function AmountFields({
           )}
         </div>
       )}
-    </>
+    </AutoHeight>
   );
 }
 function Row({
@@ -291,61 +292,65 @@ function StepEditor({
           onChange={(e) => patch({ text: e.target.value })}
         />
       </label>
-      {s.uses.map((u, k) => {
-        const i = ingredients.find((i) => i.id === u.ingredient)!;
-        return (
-          <details className="step-use" key={i.id}>
-            <summary>
-              <span>{i.name}</span>
-              <span className="edit-quantity">
-                {u.amount ? display(i, 1, u) : "Set amount"}
-              </span>
-              <ChevronDown />
-            </summary>
-            <AmountFields
-              step
-              canFinish={
-                steps
-                  .slice(0, n)
-                  .some((step) =>
-                    step.uses.some((a) => a.ingredient === i.id),
-                  ) &&
-                !steps
-                  .slice(n + 1)
-                  .some((step) => step.uses.some((a) => a.ingredient === i.id))
-              }
-              value={u}
-              unit={i.unit}
-              set={(q) =>
-                patch({
-                  uses: s.uses.map((a, j) => (j === k ? { ...a, ...q } : a)),
-                })
-              }
-            />
-            <div className="row">
-              <button
-                type="button"
-                className="insert"
-                onClick={() => insert(i.id)}
-              >
-                Insert amount in instructions
-              </button>
-              <button
-                type="button"
-                aria-label={"Remove " + i.name + " from step"}
-                onClick={() =>
+      <Fold>
+        {s.uses.map((u, k) => {
+          const i = ingredients.find((i) => i.id === u.ingredient)!;
+          return (
+            <details className="step-use" key={i.id}>
+              <summary>
+                <span>{i.name}</span>
+                <span className="edit-quantity">
+                  {u.amount ? display(i, 1, u) : "Set amount"}
+                </span>
+                <ChevronDown />
+              </summary>
+              <AmountFields
+                step
+                canFinish={
+                  steps
+                    .slice(0, n)
+                    .some((step) =>
+                      step.uses.some((a) => a.ingredient === i.id),
+                    ) &&
+                  !steps
+                    .slice(n + 1)
+                    .some((step) =>
+                      step.uses.some((a) => a.ingredient === i.id),
+                    )
+                }
+                value={u}
+                unit={i.unit}
+                set={(q) =>
                   patch({
-                    uses: s.uses.filter((_, j) => j !== k),
-                    text: s.text.replaceAll("{" + i.id + "}", ""),
+                    uses: s.uses.map((a, j) => (j === k ? { ...a, ...q } : a)),
                   })
                 }
-              >
-                <Trash2 />
-              </button>
-            </div>
-          </details>
-        );
-      })}
+              />
+              <div className="row">
+                <button
+                  type="button"
+                  className="insert"
+                  onClick={() => insert(i.id)}
+                >
+                  Insert amount in instructions
+                </button>
+                <button
+                  type="button"
+                  aria-label={"Remove " + i.name + " from step"}
+                  onClick={() =>
+                    patch({
+                      uses: s.uses.filter((_, j) => j !== k),
+                      text: s.text.replaceAll("{" + i.id + "}", ""),
+                    })
+                  }
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            </details>
+          );
+        })}
+      </Fold>
       <select
         aria-label="Add ingredient to step"
         value=""
@@ -449,81 +454,85 @@ export function Editor({
       }}
     >
       <fieldset disabled={busy}>
-        <div className="intro">
-          <h1>
-            <textarea
-              aria-label="Recipe title"
-              rows={1}
-              placeholder="Recipe title"
-              required
-              maxLength={160}
-              value={recipe.title}
-              onChange={(e) => set({ ...recipe, title: e.target.value })}
-            />
-          </h1>
-          <textarea
-            aria-label="Description"
-            placeholder="Add a description"
-            rows={1}
-            maxLength={600}
-            value={recipe.description ?? ""}
-            onChange={(e) =>
-              set({ ...recipe, description: e.target.value || undefined })
-            }
-          />
-          <input
-            aria-label="Source URL (optional)"
-            type="url"
-            placeholder="Source URL (optional)"
-            maxLength={2048}
-            value={recipe.sourceUrl ?? ""}
-            onChange={(e) =>
-              set({ ...recipe, sourceUrl: e.target.value || undefined })
-            }
-          />
-        </div>
-        <div className="tools row">
-          <div className="yield-fields">
-            <NumberField
-              label="Yield"
-              value={recipe.yield.amount}
-              set={(amount) => change((r) => (r.yield.amount = amount))}
-            />
-            {recipe.yield.max !== undefined && (
-              <NumberField
-                label="Maximum"
-                value={recipe.yield.max}
-                minimum={recipe.yield.amount}
-                set={(v) => change((r) => (r.yield.max = v))}
+        <AutoHeight>
+          <div className="intro">
+            <h1>
+              <textarea
+                aria-label="Recipe title"
+                rows={1}
+                placeholder="Recipe title"
+                required
+                maxLength={160}
+                value={recipe.title}
+                onChange={(e) => set({ ...recipe, title: e.target.value })}
               />
-            )}
-            <UnitField
-              yieldUnit
-              unit={recipe.yield.unit}
-              set={(unit) => change((r) => (r.yield.unit = unit))}
-            />
-            <button
-              type="button"
-              className="range-button"
-              onClick={() =>
-                change(
-                  (r) =>
-                    (r.yield.max = r.yield.max === undefined ? 0 : undefined),
-                )
+            </h1>
+            <textarea
+              aria-label="Description"
+              placeholder="Add a description"
+              rows={1}
+              maxLength={600}
+              value={recipe.description ?? ""}
+              onChange={(e) =>
+                set({ ...recipe, description: e.target.value || undefined })
               }
-            >
-              {recipe.yield.max === undefined ? "+ Range" : "Exact yield"}
-            </button>
+            />
+            <input
+              aria-label="Source URL (optional)"
+              type="url"
+              placeholder="Source URL (optional)"
+              maxLength={2048}
+              value={recipe.sourceUrl ?? ""}
+              onChange={(e) =>
+                set({ ...recipe, sourceUrl: e.target.value || undefined })
+              }
+            />
           </div>
-          <div className="start">
-            <Link className="back-link" to={back}>
-              Cancel
-            </Link>
-            <button className="primary">
-              {busy ? "Saving…" : session.signedIn ? "Save" : "Preview"}
-            </button>
+        </AutoHeight>
+        <AutoHeight>
+          <div className="tools row">
+            <div className="yield-fields">
+              <NumberField
+                label="Yield"
+                value={recipe.yield.amount}
+                set={(amount) => change((r) => (r.yield.amount = amount))}
+              />
+              {recipe.yield.max !== undefined && (
+                <NumberField
+                  label="Maximum"
+                  value={recipe.yield.max}
+                  minimum={recipe.yield.amount}
+                  set={(v) => change((r) => (r.yield.max = v))}
+                />
+              )}
+              <UnitField
+                yieldUnit
+                unit={recipe.yield.unit}
+                set={(unit) => change((r) => (r.yield.unit = unit))}
+              />
+              <button
+                type="button"
+                className="range-button"
+                onClick={() =>
+                  change(
+                    (r) =>
+                      (r.yield.max = r.yield.max === undefined ? 0 : undefined),
+                  )
+                }
+              >
+                {recipe.yield.max === undefined ? "+ Range" : "Exact yield"}
+              </button>
+            </div>
+            <div className="start">
+              <Link className="back-link" to={back}>
+                Cancel
+              </Link>
+              <button className="primary">
+                {busy ? "Saving…" : session.signedIn ? "Save" : "Preview"}
+              </button>
+            </div>
           </div>
-        </div>
+        </AutoHeight>
         {draft?.slug && (
           <p className="fine">
             Save your edits here, then update the public version when ready.
@@ -542,108 +551,113 @@ export function Editor({
         <div className="spread">
           <section>
             <h2>Ingredients</h2>
-            {recipe.ingredients.map((i, n) => {
-              const linked = recipe.steps.some((s) =>
-                s.uses.some((u) => u.ingredient === i.id),
-              );
-              function patch(fields: Partial<Ingredient>) {
-                change((r) => {
-                  if ("amount" in fields) {
-                    const uses = r.steps
-                      .flatMap((s) => s.uses)
-                      .filter((u) => u.ingredient === i.id);
-                    if (
-                      uses.length === 1 &&
-                      uses[0].amount === i.amount &&
-                      uses[0].max === i.max
-                    )
-                      Object.assign(uses[0], {
-                        amount: fields.amount,
-                        max: fields.max,
-                      });
-                  }
-                  Object.assign(r.ingredients[n], fields);
-                });
-              }
-              return (
-                <Row key={i.id} start={!i.name}>
-                  <summary>
-                    <span>{i.name || "New ingredient"}</span>
-                    <span className="edit-quantity">
-                      {i.amount ? display(i, 1) : ""}
-                    </span>
-                    <ChevronDown />
-                  </summary>
-                  <label>
-                    Ingredient name
-                    <input
-                      required
-                      maxLength={160}
-                      value={i.name}
-                      onChange={(e) => patch({ name: e.target.value })}
-                    />
-                  </label>
-                  <AmountFields
-                    value={i}
-                    unit={i.unit}
-                    setUnit={(unit) => patch({ unit })}
-                    set={(q) =>
-                      patch({
-                        amount: q.amount as Ingredient["amount"],
-                        max: q.max,
-                      })
+            <Fold>
+              {recipe.ingredients.map((i, n) => {
+                const linked = recipe.steps.some((s) =>
+                  s.uses.some((u) => u.ingredient === i.id),
+                );
+                function patch(fields: Partial<Ingredient>) {
+                  change((r) => {
+                    if ("amount" in fields) {
+                      const uses = r.steps
+                        .flatMap((s) => s.uses)
+                        .filter((u) => u.ingredient === i.id);
+                      if (
+                        uses.length === 1 &&
+                        uses[0].amount === i.amount &&
+                        uses[0].max === i.max
+                      )
+                        Object.assign(uses[0], {
+                          amount: fields.amount,
+                          max: fields.max,
+                        });
                     }
-                  />
-                  {typeof i.amount === "number" && (
-                    <>
-                      <label>
-                        Scaling
-                        <select
-                          value={i.scaling}
-                          onChange={(e) =>
-                            patch({
-                              scaling: e.target.value as Ingredient["scaling"],
-                            })
-                          }
-                        >
-                          {Object.entries(scaling).map(([value, [label]]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <p className="fine">{scaling[i.scaling][1]}</p>
-                    </>
-                  )}
-                  <label>
-                    Preparation note
-                    <input
-                      maxLength={160}
-                      placeholder="e.g. finely chopped"
-                      value={i.note ?? ""}
-                      onChange={(e) =>
-                        patch({ note: e.target.value || undefined })
+                    Object.assign(r.ingredients[n], fields);
+                  });
+                }
+                return (
+                  <Row key={i.id} start={!i.name}>
+                    <summary>
+                      <span>{i.name || "New ingredient"}</span>
+                      <span className="edit-quantity">
+                        {i.amount ? display(i, 1) : ""}
+                      </span>
+                      <ChevronDown />
+                    </summary>
+                    <label>
+                      Ingredient name
+                      <input
+                        required
+                        maxLength={160}
+                        value={i.name}
+                        onChange={(e) => patch({ name: e.target.value })}
+                      />
+                    </label>
+                    <AmountFields
+                      value={i}
+                      unit={i.unit}
+                      setUnit={(unit) => patch({ unit })}
+                      set={(q) =>
+                        patch({
+                          amount: q.amount as Ingredient["amount"],
+                          max: q.max,
+                        })
                       }
                     />
-                  </label>
-                  {linked ? (
-                    <p className="fine">
-                      Remove this ingredient from its steps to delete it.
-                    </p>
-                  ) : (
-                    <button
-                      type="button"
-                      className="remove"
-                      onClick={() => change((r) => r.ingredients.splice(n, 1))}
-                    >
-                      <Trash2 />
-                      Remove ingredient
-                    </button>
-                  )}
-                </Row>
-              );
-            })}
+                    {typeof i.amount === "number" && (
+                      <>
+                        <label>
+                          Scaling
+                          <select
+                            value={i.scaling}
+                            onChange={(e) =>
+                              patch({
+                                scaling: e.target
+                                  .value as Ingredient["scaling"],
+                              })
+                            }
+                          >
+                            {Object.entries(scaling).map(([value, [label]]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <p className="fine">{scaling[i.scaling][1]}</p>
+                      </>
+                    )}
+                    <label>
+                      Preparation note
+                      <input
+                        maxLength={160}
+                        placeholder="e.g. finely chopped"
+                        value={i.note ?? ""}
+                        onChange={(e) =>
+                          patch({ note: e.target.value || undefined })
+                        }
+                      />
+                    </label>
+                    {linked ? (
+                      <p className="fine">
+                        Remove this ingredient from its steps to delete it.
+                      </p>
+                    ) : (
+                      <button
+                        type="button"
+                        className="remove"
+                        onClick={() =>
+                          change((r) => r.ingredients.splice(n, 1))
+                        }
+                      >
+                        <Trash2 />
+                        Remove ingredient
+                      </button>
+                    )}
+                  </Row>
+                );
+              })}
+            </Fold>
             <button
               className="outline wide"
               type="button"
@@ -660,22 +674,24 @@ export function Editor({
           </section>
           <section>
             <h2>Method</h2>
-            {recipe.steps.map((s, n) => (
-              <StepEditor
-                key={keys[n]}
-                s={s}
-                n={n}
-                ingredients={recipe.ingredients}
-                steps={recipe.steps}
-                patch={(fields) =>
-                  change((r) => Object.assign(r.steps[n], fields))
-                }
-                remove={() => {
-                  change((r) => r.steps.splice(n, 1));
-                  updateKeys(keys.filter((_, j) => j !== n));
-                }}
-              />
-            ))}
+            <Fold>
+              {recipe.steps.map((s, n) => (
+                <StepEditor
+                  key={keys[n]}
+                  s={s}
+                  n={n}
+                  ingredients={recipe.ingredients}
+                  steps={recipe.steps}
+                  patch={(fields) =>
+                    change((r) => Object.assign(r.steps[n], fields))
+                  }
+                  remove={() => {
+                    change((r) => r.steps.splice(n, 1));
+                    updateKeys(keys.filter((_, j) => j !== n));
+                  }}
+                />
+              ))}
+            </Fold>
             <button
               className="outline wide"
               type="button"

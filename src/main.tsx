@@ -56,11 +56,12 @@ import demoData from "./pad-thai.json";
 import "./style.css";
 import "./review.css";
 import "./editor.css";
+import "./motion.css";
+import { Fold } from "./Motion";
 
 const demo = schema.parse(demoData);
 type Info = {
   authorId?: string;
-
   byline?: string;
   ownerDraft?: string;
   units: Units;
@@ -72,7 +73,8 @@ type View = Actions & { doc: Document; info?: Info };
 function Cookbook({ doc, info, session, preview }: View) {
   const nav = useNavigate(),
     location = useLocation();
-  const { recipe: r, draft, source, dirty, warnings } = doc;
+  const { recipe: r, source, dirty, warnings } = doc;
+  const [draft, setDraft] = useState(doc.draft);
   const scope = source ? "r/" + source : draft ? "draft/" + draft.id : "";
   const publicId = source ?? draft?.slug;
   const publicPath = publicId
@@ -237,6 +239,11 @@ function Cookbook({ doc, info, session, preview }: View) {
     }
   }
   function update(d: Draft, copy = false, warning = "") {
+    // Visibility changes stay in place so the switch can move without resetting the recipe.
+    if (!dirty && draft?.id === d.id && !copy) {
+      setDraft(d);
+      return;
+    }
     nav(recipePath("draft", d.id, r.title), {
       replace: !copy,
       state: { warning },
@@ -375,40 +382,42 @@ function Cookbook({ doc, info, session, preview }: View) {
           </nav>
         )}
       </header>
-      {!cooking && clipboard === "manual" && (
-        <div className="manual-json">
-          <label>
-            Clipboard unavailable. Copy the recipe JSON below.
-            <textarea
-              readOnly
-              autoFocus
-              onFocus={(e) => e.target.select()}
-              value={recipeJson()}
-            />
-          </label>
-          <button className="outline" onClick={() => setClipboard("ready")}>
-            Close
-          </button>
-        </div>
-      )}
-      {prompt && (
-        <p className="notice" role="status">
-          {prompt}{" "}
-          <a href={loginHref(session)} onClick={beforeLogin}>
-            Sign in with North Star
-          </a>
-        </p>
-      )}
-      {error && (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      )}
-      {status && (
-        <p className="notice" role="status">
-          {status}
-        </p>
-      )}
+      <Fold>
+        {!cooking && clipboard === "manual" && (
+          <div className="manual-json">
+            <label>
+              Clipboard unavailable. Copy the recipe JSON below.
+              <textarea
+                readOnly
+                autoFocus
+                onFocus={(e) => e.target.select()}
+                value={recipeJson()}
+              />
+            </label>
+            <button className="outline" onClick={() => setClipboard("ready")}>
+              Close
+            </button>
+          </div>
+        )}
+        {prompt && (
+          <p className="notice" role="status">
+            {prompt}{" "}
+            <a href={loginHref(session)} onClick={beforeLogin}>
+              Sign in with North Star
+            </a>
+          </p>
+        )}
+        {error && (
+          <div className="error" role="alert">
+            {error}
+          </div>
+        )}
+        {status && (
+          <p className="notice" role="status">
+            {status}
+          </p>
+        )}
+      </Fold>
       {cooking && (
         <article className="cook">
           <p>
@@ -422,56 +431,58 @@ function Cookbook({ doc, info, session, preview }: View) {
             change={change}
           />
           <section aria-live="polite">
-            <div className="tracker-info">
-              <div className="eyebrow">
-                {finished
-                  ? "All steps done"
-                  : step === active
-                    ? "Step " + (step + 1) + " of " + r.steps.length
-                    : (complete.includes(step) ? "Completed" : "Preview") +
-                      " · Step " +
-                      (step + 1)}
+            <div className="cook-view" key={list ? "list" : step}>
+              <div className="tracker-info">
+                <div className="eyebrow">
+                  {finished
+                    ? "All steps done"
+                    : step === active
+                      ? "Step " + (step + 1) + " of " + r.steps.length
+                      : (complete.includes(step) ? "Completed" : "Preview") +
+                        " · Step " +
+                        (step + 1)}
+                </div>
+                {!finished && step !== active ? (
+                  <button onClick={() => change(active)}>
+                    Back to step {active + 1}
+                  </button>
+                ) : (
+                  <small>
+                    {complete.length} of {r.steps.length} done
+                  </small>
+                )}
               </div>
-              {!finished && step !== active ? (
-                <button onClick={() => change(active)}>
-                  Back to step {active + 1}
-                </button>
+              {finished && (
+                <div className="finish-row">
+                  <button
+                    className="outline"
+                    onClick={() => {
+                      mark([]);
+                      check([]);
+                      change(0);
+                    }}
+                  >
+                    Cook again
+                  </button>
+                  <button className="outline" onClick={toggleStep}>
+                    Undo step {step + 1}
+                  </button>
+                </div>
+              )}
+              {list ? (
+                <>
+                  <h1>Ingredients</h1>
+                  {ingredients}
+                </>
               ) : (
-                <small>
-                  {complete.length} of {r.steps.length} done
-                </small>
+                <>
+                  <h1>
+                    <Instructions r={r} s={current} prefs={prefs} title />
+                  </h1>
+                  <Instructions r={r} s={current} prefs={prefs} cooking />
+                </>
               )}
             </div>
-            {finished && (
-              <div className="finish-row">
-                <button
-                  className="outline"
-                  onClick={() => {
-                    mark([]);
-                    check([]);
-                    change(0);
-                  }}
-                >
-                  Cook again
-                </button>
-                <button className="outline" onClick={toggleStep}>
-                  Undo step {step + 1}
-                </button>
-              </div>
-            )}
-            {list ? (
-              <>
-                <h1>Ingredients</h1>
-                {ingredients}
-              </>
-            ) : (
-              <>
-                <h1>
-                  <Instructions r={r} s={current} prefs={prefs} title />
-                </h1>
-                <Instructions r={r} s={current} prefs={prefs} cooking />
-              </>
-            )}
           </section>
           <footer>
             <button className="outline" onClick={() => change(step - 1)}>
@@ -536,7 +547,7 @@ function Cookbook({ doc, info, session, preview }: View) {
         {!source && (
           <DraftActions
             units={units}
-            doc={doc}
+            doc={{ ...doc, draft }}
             session={session}
             update={update}
             openAccount={() => {
@@ -605,29 +616,31 @@ function Cookbook({ doc, info, session, preview }: View) {
             </button>
           </div>
         </div>
-        {adjust && (
-          <section className="adjust-box">
-            <div className="row">
-              <h2>Adjust batch</h2>
-              <button
-                aria-label="Close adjustment"
-                className="outline"
-                onClick={() => setAdjust(false)}
-              >
-                <X />
-              </button>
-            </div>
-            <Adjust
-              key={scale}
-              r={r}
-              scale={scale}
-              apply={(v) => {
-                resize(v);
-                setAdjust(false);
-              }}
-            />
-          </section>
-        )}
+        <Fold>
+          {adjust && (
+            <section className="adjust-box">
+              <div className="row">
+                <h2>Adjust batch</h2>
+                <button
+                  aria-label="Close adjustment"
+                  className="outline"
+                  onClick={() => setAdjust(false)}
+                >
+                  <X />
+                </button>
+              </div>
+              <Adjust
+                key={scale}
+                r={r}
+                scale={scale}
+                apply={(v) => {
+                  resize(v);
+                  setAdjust(false);
+                }}
+              />
+            </section>
+          )}
+        </Fold>
         <div className="spread">
           <section>
             <h2>Ingredients</h2>

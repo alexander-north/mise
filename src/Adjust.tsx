@@ -1,3 +1,4 @@
+import { Fold } from "./Motion";
 import { useState } from "react";
 import { fmt, yieldText, type Recipe } from "./recipe";
 export const batchOnly = (r: Recipe) =>
@@ -80,39 +81,42 @@ export function Adjust({
             "% of original"
           : "Choose between 0.001× and 100×."}
       </p>
-      {valid &&
-        choices
-          .filter(
-            (i) =>
-              i.scaling === "whole" &&
-              Math.abs(
-                Number(i.amount) * ratio - Math.round(Number(i.amount) * ratio),
-              ) > 1e-8,
-          )
-          .map((i) => {
-            const count = Number(i.amount) * ratio;
-            return (
-              <div key={i.id}>
-                <p>
-                  {i.name} · {fmt(count)} at this size
-                </p>
-                {[Math.floor(count), Math.ceil(count)]
-                  .filter((x) => x > 0 && x / Number(i.amount) <= 100)
-                  .map((n) => (
-                    <button
-                      type="button"
-                      key={n}
-                      onClick={() => {
-                        pick(i.id);
-                        set(String(n));
-                      }}
-                    >
-                      {n} · {yieldText(r, n / Number(i.amount))}
-                    </button>
-                  ))}
-              </div>
-            );
-          })}
+      <Fold>
+        {valid &&
+          choices
+            .filter(
+              (i) =>
+                i.scaling === "whole" &&
+                Math.abs(
+                  Number(i.amount) * ratio -
+                    Math.round(Number(i.amount) * ratio),
+                ) > 1e-8,
+            )
+            .map((i) => {
+              const count = Number(i.amount) * ratio;
+              return (
+                <div key={i.id}>
+                  <p>
+                    {i.name} · {fmt(count)} at this size
+                  </p>
+                  {[Math.floor(count), Math.ceil(count)]
+                    .filter((x) => x > 0 && x / Number(i.amount) <= 100)
+                    .map((n) => (
+                      <button
+                        type="button"
+                        key={n}
+                        onClick={() => {
+                          pick(i.id);
+                          set(String(n));
+                        }}
+                      >
+                        {n} · {yieldText(r, n / Number(i.amount))}
+                      </button>
+                    ))}
+                </div>
+              );
+            })}
+      </Fold>
       <button className="primary wide" disabled={!valid}>
         Apply batch
       </button>

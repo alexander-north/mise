@@ -1,3 +1,4 @@
+import { Fold } from "./Motion";
 import { useState } from "react";
 import { z } from "zod";
 import { Copy, ClipboardCheck, ArrowRight } from "lucide-react";
@@ -47,16 +48,18 @@ export function ImportRecipe({
         {copied ? <ClipboardCheck /> : <Copy />}
         {copied ? "Instructions copied" : "Copy instructions"}
       </button>
-      {manual && (
-        <label>
-          Copy this prompt manually
-          <textarea
-            readOnly
-            value={prompt}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-        </label>
-      )}
+      <Fold>
+        {manual && (
+          <label>
+            Copy this prompt manually
+            <textarea
+              readOnly
+              value={prompt}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </label>
+        )}
+      </Fold>
       <label>
         Recipe JSON
         <textarea
@@ -71,24 +74,26 @@ export function ImportRecipe({
           placeholder={'{ "schemaVersion": 1, … }'}
         />
       </label>
-      {text === "" && (
-        <button
-          className="example"
-          onClick={() => {
-            edit(example);
-            report([]);
-          }}
-        >
-          Try the split-oil example
-        </button>
-      )}
-      {errors.length > 0 && (
-        <div role="alert" className="error">
-          {errors.map((e, k) => (
-            <p key={k}>{e}</p>
-          ))}
-        </div>
-      )}
+      <Fold>
+        {text === "" && (
+          <button
+            className="example"
+            onClick={() => {
+              edit(example);
+              report([]);
+            }}
+          >
+            Try the split-oil example
+          </button>
+        )}
+        {errors.length > 0 && (
+          <div role="alert" className="error">
+            {errors.map((e, k) => (
+              <p key={k}>{e}</p>
+            ))}
+          </div>
+        )}
+      </Fold>
       <p className="fine">
         Preview stays in this tab. Nothing is saved or published.
       </p>

@@ -20,7 +20,13 @@
 }
 .visibility[aria-checked="true"] span {
   background: var(--ink);
-  justify-content: flex-end;
+}
+.visibility[aria-checked="true"] span::before {
+  transform: translateX(18px);
+}
+.actions > .fold {
+  flex-basis: 100%;
+  max-width: 480px;
 }
 .confirm-public {
   padding: 14px;

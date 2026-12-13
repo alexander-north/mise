@@ -1,3 +1,4 @@
+import { Fold } from "./Motion";
 import { available } from "./units";
 import { recipePath } from "./paths";
 import { useState } from "react";
@@ -148,27 +149,29 @@ export function DraftActions({
               Update public version
             </button>
           )}
-          {publish && (
-            <div className="confirm-public">
-              <p>
-                Anyone can read and copy this{" "}
-                {draft.slug ? "version" : "recipe"} under the name{" "}
-                <strong>{session.name}</strong>.
-              </p>
-              <div className="row">
-                <button disabled={busy} onClick={() => setPublish(false)}>
-                  Cancel
-                </button>
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => commit("public")}
-                >
-                  {draft.slug ? "Confirm update" : "Make public"}
-                </button>
+          <Fold>
+            {publish && (
+              <div className="confirm-public">
+                <p>
+                  Anyone can read and copy this{" "}
+                  {draft.slug ? "version" : "recipe"} under the name{" "}
+                  <strong>{session.name}</strong>.
+                </p>
+                <div className="row">
+                  <button disabled={busy} onClick={() => setPublish(false)}>
+                    Cancel
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => commit("public")}
+                  >
+                    {draft.slug ? "Confirm update" : "Make public"}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </Fold>
         </>
       )}
       {draft?.slug && (

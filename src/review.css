@@ -38,7 +38,6 @@
   border-radius: 14px;
   border: 1px solid #d1d1be;
   background: #fffdf7;
-  transition: background 0.15s;
 }
 .recipe-card:hover {
   background: #eff2e5;

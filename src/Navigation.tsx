@@ -68,44 +68,42 @@ export function Profile({
       >
         <UserRound />
       </button>
-      {open && (
-        <div className="profile-panel">
-          {session.signedIn && (
-            <>
-              <strong>{session.name || "Your account"}</strong>
-              <Link to="/profile">
-                <UserRound />
-                My profile
-              </Link>
-            </>
-          )}
-          <Link to="/?view=mine">
-            <BookOpen />
-            My recipes
-          </Link>
-          <Link to="/new">
-            <Plus />
-            New recipe
-          </Link>
-          <Link to="/import">
-            <ClipboardPaste />
-            Import
-          </Link>
-          {session.signedIn ? (
-            <form method="post" action="/auth/logout">
-              <button>
-                <LogOut />
-                Sign out
-              </button>
-            </form>
-          ) : (
-            <a href={loginHref(session)} onClick={beforeLogin}>
-              <LogIn />
-              {session.login ? "Sign in" : "Open main site"}
-            </a>
-          )}
-        </div>
-      )}
+      <div className="profile-panel" inert={!open}>
+        {session.signedIn && (
+          <>
+            <strong>{session.name || "Your account"}</strong>
+            <Link to="/profile">
+              <UserRound />
+              My profile
+            </Link>
+          </>
+        )}
+        <Link to="/?view=mine">
+          <BookOpen />
+          My recipes
+        </Link>
+        <Link to="/new">
+          <Plus />
+          New recipe
+        </Link>
+        <Link to="/import">
+          <ClipboardPaste />
+          Import
+        </Link>
+        {session.signedIn ? (
+          <form method="post" action="/auth/logout">
+            <button>
+              <LogOut />
+              Sign out
+            </button>
+          </form>
+        ) : (
+          <a href={loginHref(session)} onClick={beforeLogin}>
+            <LogIn />
+            {session.login ? "Sign in" : "Open main site"}
+          </a>
+        )}
+      </div>
     </div>
   );
 }

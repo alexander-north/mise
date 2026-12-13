@@ -1,0 +1,193 @@
+/* Keep print, reduced motion and unsupported features on the immediate path. */
+.profile-panel[inert] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.fold-inner {
+  min-width: 0;
+  min-height: 0;
+}
+.fold[inert] {
+  display: none;
+}
+.auto-height > div {
+  display: flow-root;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root {
+    --ease: cubic-bezier(0.37, 0, 0.22, 1);
+    --layout: 480ms var(--ease);
+    --feedback: 210ms ease-out;
+  }
+  :is(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    .recipe-card,
+    .unit-pill,
+    .box,
+    .visibility span,
+    .editor summary svg,
+    .amount svg
+  ),
+  .visibility span::before {
+    transition-property:
+      background-color, border-color, color, box-shadow, opacity, transform,
+      fill;
+    transition-duration: 210ms;
+    transition-timing-function: ease-out;
+  }
+  .amount[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  button:enabled:active {
+    transform: scale(0.98);
+  }
+  .editor :is(input, textarea, select):focus {
+    background-color: #fffcf4;
+  }
+  .profile-panel {
+    transform-origin: top right;
+    transition:
+      opacity var(--feedback),
+      transform var(--feedback);
+  }
+  .profile-panel[inert] {
+    transition:
+      opacity var(--feedback),
+      transform var(--feedback),
+      visibility 0s 210ms;
+    opacity: 0;
+    transform: translateY(-5px) scale(0.98);
+  }
+  .fold,
+  .fold[inert] {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows var(--layout),
+      opacity var(--feedback);
+  }
+  .fold-inner {
+    overflow: clip;
+    overflow-clip-margin: 5px;
+  }
+  .fold[inert] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  @starting-style {
+    .fold.enter {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+  }
+  .auto-height {
+    height: var(--content-height, auto);
+    transition: height var(--layout);
+    overflow: clip;
+    overflow-clip-margin: 6px;
+  }
+  .editor details {
+    transition:
+      background-color var(--feedback),
+      border-color var(--feedback),
+      padding var(--layout),
+      margin var(--layout),
+      border-radius var(--layout);
+  }
+  .editor details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 5px;
+    opacity: 0;
+    transition:
+      block-size var(--layout),
+      opacity var(--feedback),
+      content-visibility var(--layout) allow-discrete;
+  }
+  .editor details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+    column-gap: 0;
+    transition:
+      grid-template-columns var(--layout),
+      column-gap var(--layout);
+  }
+  .field-grid:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 10px;
+  }
+  .field-grid > label {
+    overflow: clip;
+    overflow-clip-margin: 5px;
+  }
+  .field-grid > label:nth-child(2),
+  .yield-fields label,
+  .editor .fine,
+  .editor .error,
+  .writing .error,
+  .finish-row {
+    animation: appear var(--feedback);
+  }
+  main > article:not(.paper),
+  .writing,
+  .home-heading,
+  .cards,
+  .blank,
+  .editor,
+  .cook-view {
+    animation: appear 300ms ease-out;
+  }
+  .amount > span,
+  .unit-pill strong,
+  .recipe-card,
+  .byline .heart,
+  .actions a {
+    animation: appear var(--feedback);
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .editor .step-overview small {
+      interpolate-size: allow-keywords;
+      height: auto;
+      overflow: hidden;
+      transition:
+        height var(--layout),
+        opacity var(--feedback),
+        margin var(--layout);
+    }
+    .editor details[open] .step-overview small {
+      display: block;
+      opacity: 0;
+      margin: 0;
+      height: 0;
+    }
+  }
+  mark {
+    animation: stroke 240ms ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes stroke {
+    from {
+      background-size: 0 100%;
+      background-repeat: no-repeat;
+    }
+    to {
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+    }
+  }
+}

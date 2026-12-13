@@ -377,6 +377,28 @@ try {
   console.log(
     "Account units, ingredient highlights, inline scale, navigation, author byline and heart passed",
   );
+  const panel = p.locator(".list .fold").first();
+  const amountButton = p.locator(".amount").first();
+  await amountButton.click();
+  await panel.waitFor({ state: "attached" });
+  assert.match(
+    await panel.evaluate((el) => getComputedStyle(el).transitionProperty),
+    /grid-template-rows/,
+  );
+  await amountButton.click();
+  await amountButton.click();
+  await p.getByRole("button", { name: "Close quantity controls" }).waitFor();
+  await click("Close quantity controls");
+  await panel.waitFor({ state: "detached" });
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await amountButton.click();
+  assert.equal(
+    await panel.evaluate((el) => el.getAnimations({ subtree: true }).length),
+    0,
+  );
+  await click("Close quantity controls");
+  await panel.waitFor({ state: "detached" });
+  console.log("Panel reversal and reduced motion passed");
   assert.deepEqual(errors, []);
   console.log(
     "Private edits, anonymous read, private access denial and independent copy passed",

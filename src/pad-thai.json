@@ -1,0 +1,326 @@
+{
+  "schemaVersion": 1,
+  "title": "Caramelized Pad Thai",
+  "description": "Rice noodles glazed in palm sugar and tamarind, with golden tofu, broccoli and garlic chives.",
+  "yield": {
+    "amount": 1,
+    "unit": "large batch"
+  },
+  "ingredients": [
+    {
+      "id": "noodles",
+      "name": "Dry rice noodles",
+      "amount": 220,
+      "unit": "g",
+      "scaling": "linear",
+      "group": "Noodles & vegetables"
+    },
+    {
+      "id": "broccoli",
+      "name": "Broccoli florets",
+      "amount": 365,
+      "unit": "g",
+      "scaling": "linear"
+    },
+    {
+      "id": "tofu",
+      "name": "Firm tofu",
+      "amount": 135,
+      "unit": "g",
+      "scaling": "linear",
+      "note": "cubed"
+    },
+    {
+      "id": "shallot",
+      "name": "Shallot",
+      "amount": 19,
+      "unit": "g",
+      "scaling": "linear",
+      "note": "minced"
+    },
+    {
+      "id": "radish",
+      "name": "Salted preserved radish",
+      "amount": 11.5,
+      "unit": "g",
+      "scaling": "linear"
+    },
+    {
+      "id": "chives",
+      "name": "Garlic chives",
+      "amount": 29,
+      "unit": "g",
+      "scaling": "linear"
+    },
+    {
+      "id": "chilli",
+      "name": "Asian chillies",
+      "amount": 2,
+      "unit": "tsp",
+      "scaling": "linear",
+      "approximate": true
+    },
+    {
+      "id": "oil",
+      "name": "Neutral oil",
+      "amount": 48,
+      "unit": "mL",
+      "scaling": "linear"
+    },
+    {
+      "id": "steam",
+      "name": "Water for steaming",
+      "amount": 55,
+      "unit": "mL",
+      "scaling": "linear",
+      "max": 60
+    },
+    {
+      "id": "water",
+      "name": "Noodle cooking water",
+      "amount": 150,
+      "unit": "mL",
+      "scaling": "linear",
+      "max": 250
+    },
+    {
+      "id": "pulp",
+      "name": "Seedless tamarind pulp",
+      "amount": 50,
+      "unit": "g",
+      "scaling": "linear",
+      "group": "Fresh tamarind paste"
+    },
+    {
+      "id": "hot",
+      "name": "Hot water",
+      "amount": 105,
+      "unit": "mL",
+      "scaling": "linear"
+    },
+    {
+      "id": "rinse",
+      "name": "Rinsing water",
+      "amount": 25,
+      "unit": "mL",
+      "scaling": "linear",
+      "note": "up to"
+    },
+    {
+      "id": "sugar",
+      "name": "Palm sugar",
+      "amount": 88,
+      "unit": "g",
+      "scaling": "linear",
+      "group": "Caramelized sauce"
+    },
+    {
+      "id": "start",
+      "name": "Water for caramel",
+      "amount": 20,
+      "unit": "mL",
+      "scaling": "linear"
+    },
+    {
+      "id": "loosen",
+      "name": "Water to loosen",
+      "amount": 40,
+      "unit": "mL",
+      "scaling": "linear"
+    },
+    {
+      "id": "paste",
+      "name": "Prepared tamarind paste",
+      "amount": 80,
+      "unit": "mL",
+      "scaling": "linear",
+      "note": "from step 1"
+    },
+    {
+      "id": "oyster",
+      "name": "Maekrua oyster sauce",
+      "amount": 31,
+      "unit": "mL",
+      "scaling": "linear"
+    },
+    {
+      "id": "fish",
+      "name": "Fish sauce",
+      "amount": 16,
+      "unit": "mL",
+      "scaling": "linear"
+    },
+    {
+      "id": "soy",
+      "name": "PRB dark soy sauce",
+      "amount": 8,
+      "unit": "mL",
+      "scaling": "linear"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Make the tamarind paste",
+      "text": "Soak {pulp} tamarind pulp in {hot} hot water for 20 minutes. Mash and squeeze, then strain. Rinse the fibres with up to {rinse} water and discard the solids.",
+      "uses": [
+        {
+          "ingredient": "pulp",
+          "amount": 50
+        },
+        {
+          "ingredient": "hot",
+          "amount": 105
+        },
+        {
+          "ingredient": "rinse",
+          "amount": 25
+        }
+      ]
+    },
+    {
+      "title": "Soak the noodles",
+      "text": "Cover {noodles} dry rice noodles with room-temperature water. Leave until flexible but still firm. Drain just before frying.",
+      "uses": [
+        {
+          "ingredient": "noodles",
+          "amount": 220
+        }
+      ]
+    },
+    {
+      "title": "Steam the broccoli",
+      "text": "Put {broccoli} broccoli in a large skillet with {oil} oil and {steam} water. Cover for 4–5 minutes, then uncover and let the water evaporate. Set aside.",
+      "uses": [
+        {
+          "ingredient": "broccoli",
+          "amount": 365
+        },
+        {
+          "ingredient": "oil",
+          "amount": 10
+        },
+        {
+          "ingredient": "steam",
+          "amount": 55,
+          "max": 60
+        }
+      ]
+    },
+    {
+      "title": "Brown the tofu",
+      "text": "Add {oil} oil to the skillet. Fry {tofu} cubed tofu until golden, then set aside.",
+      "uses": [
+        {
+          "ingredient": "oil",
+          "amount": 10
+        },
+        {
+          "ingredient": "tofu",
+          "amount": 135
+        }
+      ]
+    },
+    {
+      "title": "Caramelize the sugar",
+      "text": "Dissolve {sugar} palm sugar in {start} water over medium heat. Bubble for 1–3 minutes until lightly toasted. Take off the heat and carefully add {loosen} water.",
+      "uses": [
+        {
+          "ingredient": "sugar",
+          "amount": 88
+        },
+        {
+          "ingredient": "start",
+          "amount": 20
+        },
+        {
+          "ingredient": "loosen",
+          "amount": 40
+        }
+      ]
+    },
+    {
+      "title": "Finish the sauce",
+      "text": "Stir in {paste} of the strained tamarind paste, {oyster} oyster sauce, {fish} fish sauce and {soy} dark soy sauce. Warm gently until smooth.",
+      "uses": [
+        {
+          "ingredient": "paste",
+          "amount": 80
+        },
+        {
+          "ingredient": "oyster",
+          "amount": 31
+        },
+        {
+          "ingredient": "fish",
+          "amount": 16
+        },
+        {
+          "ingredient": "soy",
+          "amount": 8
+        }
+      ]
+    },
+    {
+      "title": "Fry the first pan",
+      "text": "Heat {oil} oil. Fry {shallot} shallot and {radish} radish for 30 seconds, then add {chilli} chillies. Toss in half the soaked noodles. Start with {water} cooking water. Add small splashes as needed until tender and let the excess evaporate. Toss with half the sauce for 1–2 minutes until glossy. Fold in half the broccoli and tofu for 30 seconds. Turn off the heat and add {chives} chives. Serve immediately.",
+      "uses": [
+        {
+          "ingredient": "oil",
+          "amount": 14
+        },
+        {
+          "ingredient": "shallot",
+          "amount": 9.5
+        },
+        {
+          "ingredient": "radish",
+          "amount": 5.75
+        },
+        {
+          "ingredient": "chilli",
+          "amount": 1
+        },
+        {
+          "ingredient": "water",
+          "amount": 75,
+          "extraAsNeeded": true
+        },
+        {
+          "ingredient": "chives",
+          "amount": 14.5
+        }
+      ]
+    },
+    {
+      "title": "Finish the second pan",
+      "text": "Heat {oil} oil. Fry {shallot} shallot and {radish} radish for 30 seconds, then add {chilli} chillies. Toss in the remaining soaked noodles. Start with {water} cooking water. Add small splashes as needed until tender and let the excess evaporate. Toss with the remaining sauce for 1–2 minutes until glossy. Fold in the remaining broccoli and tofu for 30 seconds. Turn off the heat and add {chives} chives. Serve immediately.",
+      "uses": [
+        {
+          "ingredient": "oil",
+          "amount": 14
+        },
+        {
+          "ingredient": "shallot",
+          "amount": 9.5
+        },
+        {
+          "ingredient": "radish",
+          "amount": 5.75
+        },
+        {
+          "ingredient": "chilli",
+          "amount": 1
+        },
+        {
+          "ingredient": "water",
+          "amount": 75,
+          "extraAsNeeded": true
+        },
+        {
+          "ingredient": "chives",
+          "amount": 14.5
+        }
+      ]
+    }
+  ]
+}

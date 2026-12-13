@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { randomBytes } from "node:crypto";
+import app from "../worker/index.ts";
+const sample = readFileSync("src/example.json", "utf8");
+test(
+  "isolated owner writes, private revisions and explicit publication",
+  { skip: !existsSync("worker/.sdk/cookies.ts") },
+  async () => {
+    const sdkPath = "../worker/.sdk/cookies.ts";
+    const { createCookieCodec, sessionCookie } = await import(sdkPath);
+    const sqlite = new DatabaseSync(":memory:");
+    sqlite.exec(readFileSync("migrations/0001_recipes.sql", "utf8"));
+    const DB = {
+      prepare: (sql: string) => ({
+        bind: (...args: SQLInputValue[]) => {
+          const stmt = sqlite.prepare(sql);
+          return {
+            run: () => ({ meta: stmt.run(...args) }),
+            all: () => ({ results: stmt.all(...args) }),
+            first: (name: string) => {
+              const row = stmt.get(...args);
+              return name ? row?.[name] : row;
+            },
+          };
+        },
+      }),
+    } as unknown as D1Database;
+    const origin = "https://example.invalid";
+    const env = {
+      DB,
+      APP_ORIGIN: origin,
+      ISSUER: "https://issuer.invalid/test",
+      CLIENT_ID: "fixture",
+      CLIENT_SECRET: "demo",
+      SESSION_SECRET: randomBytes(32).toString("base64url"),
+    };
+    const codec = createCookieCodec(env.SESSION_SECRET, [
+      origin,
+      env.ISSUER,
+      env.CLIENT_ID,
+    ]);
+    async function req(
+      user: string,
+      path: string,
+      method = "GET",
+      body?: string,
+      version = 1,
+      from = origin,
+    ) {
+      const cookie = user
+        ? sessionCookie +
+          "=" +
+          (await codec.seal(sessionCookie, {
+            issuer: env.ISSUER,
+            sub: user,
+            expiresAt: Math.floor(Date.now() / 1000) + 500,
+          }))
+        : "";
+      return app.request(
+        origin + "/api/" + path,
+        {
+          headers: {
+            cookie,
+            origin: from,
+            "Content-Type": "application/json",
+            "If-Match": String(version),
+          },
+          method,
+          body,
+        },
+        env,
+      );
+    }
+    assert.equal((await req("", "drafts")).status, 401);
+    assert.equal(
+      (await req("a", "drafts/new", "PUT", sample, 1, "https://other.invalid"))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await req(
+          "a",
+          "drafts/new",
+          "PUT",
+          sample.replace("{", '{"owner":"a",'),
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (await req("a", "drafts/new", "PUT", " ".repeat(131073))).status,
+      413,
+    );
+    assert.deepEqual(await (await req("a", "drafts")).json(), []);
+    const save = await req("a", "drafts/new", "PUT", sample);
+    assert.equal(save.status, 201);
+    const id = "drafts/" + ((await save.json()) as { id: string }).id;
+    assert.deepEqual(await (await req("b", "drafts")).json(), []);
+    assert.equal((await req("b", id)).status, 404);
+    assert.equal((await req("b", id, "PUT", sample)).status, 409);
+    assert.equal((await req("b", id + "/publish", "POST")).status, 409);
+    const publish = await req("a", id + "/publish", "POST");
+    assert.equal(publish.status, 200);
+    const slug = ((await publish.json()) as { slug: string }).slug;
+    const read = async () => await (await req("", "public/" + slug)).json();
+    assert.deepEqual(await read(), JSON.parse(sample));
+    const updated = sample.replace("Crisp skillet potatoes", "New title");
+    assert.equal((await req("a", id, "PUT", updated)).status, 200);
+    assert.equal((await req("a", id, "PUT", sample)).status, 409);
+    assert.deepEqual(await read(), JSON.parse(sample));
+    assert.equal((await req("a", id + "/publish", "POST")).status, 409);
+    assert.equal(
+      (await req("a", id + "/publish", "POST", undefined, 2)).status,
+      200,
+    );
+    assert.deepEqual(await read(), JSON.parse(updated));
+    sqlite.close();
+  },
+);

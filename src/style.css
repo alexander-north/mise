@@ -1,0 +1,672 @@
+@import "tailwindcss";
+@font-face {
+  font-family: Fraunces;
+  src: url("@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: DM;
+  src: url("@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --ink: #173e32;
+  --paper: #faf7ef;
+  --rule: #d8d6c8;
+  --red: #a14322;
+  --serif: Fraunces, Georgia, serif;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    16px/1.5 DM,
+    Arial,
+    sans-serif;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+main {
+  width: min(1100px, 91%);
+  margin: auto;
+  padding-bottom: 70px;
+  overflow-wrap: anywhere;
+}
+.row,
+nav,
+.tools > div,
+button,
+.brand,
+.sizes,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.row,
+footer {
+  justify-content: space-between;
+}
+header {
+  height: 84px;
+  border-bottom: 1.5px solid var(--ink);
+}
+.brand {
+  font: 600 37px var(--serif);
+  letter-spacing: -2px;
+}
+.brand svg {
+  color: var(--red);
+}
+button {
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+button svg {
+  width: 19px;
+}
+button:hover {
+  background: #173e320c;
+}
+button:disabled {
+  opacity: 0.5;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #b86030;
+  outline-offset: 2px;
+}
+.primary {
+  color: white;
+  background: var(--ink);
+  padding: 0 21px;
+  min-height: 50px;
+}
+.primary:hover {
+  background: #2f5947;
+}
+.primary svg:last-child {
+  margin-left: 13px;
+}
+.outline,
+.sizes {
+  border: 1px solid #c8cbbf;
+}
+.intro {
+  padding: clamp(28px, 4vw, 55px) 0 32px;
+}
+.eyebrow,
+h3 {
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-weight: 750;
+  color: var(--red);
+  font-size: 0.75rem;
+}
+h1,
+h2,
+h4,
+.step > span {
+  font-family: var(--serif);
+  letter-spacing: -0.045em;
+  font-weight: 500;
+  line-height: 1.09;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(3rem, 6.5vw, 5.7rem);
+  margin: 12px 0 16px;
+}
+.intro p,
+.cook > p {
+  max-width: 620px;
+  font-size: 1.13rem;
+  color: #4f5a4e;
+}
+.tools {
+  border-block: 1px solid var(--rule);
+  padding: 16px 0;
+}
+.tools > div {
+  gap: 18px;
+}
+.sizes {
+  gap: 0;
+  border-radius: 11px;
+}
+.sizes button {
+  min-width: 47px;
+}
+.sizes [aria-pressed="true"] {
+  background: #dce6d9;
+}
+.spread {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  gap: 7%;
+  padding-top: 40px;
+}
+h2 {
+  font-size: 2.2rem;
+  margin-bottom: 22px;
+}
+h3 {
+  margin: 24px 0 8px;
+  font-size: 0.71rem;
+}
+.ingredient {
+  font-size: 0.99rem;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  border-radius: 0;
+  padding: 11px 0;
+  line-height: 1.32;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 450;
+}
+.ingredient b {
+  margin-left: auto;
+  white-space: nowrap;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+small {
+  display: block;
+  color: #646b60;
+}
+.box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1px solid #879589;
+}
+.ingredient[aria-pressed="true"] {
+  text-decoration: line-through;
+  color: #73776e;
+}
+.step {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  gap: 10px;
+  padding: 23px 0;
+  border-top: 1px solid var(--rule);
+}
+.step > span {
+  font-weight: 400;
+  font-size: 1.65rem;
+  color: var(--red);
+}
+h4 {
+  font-size: 1.48rem;
+  letter-spacing: -0.03em;
+}
+h4 button {
+  font-weight: inherit;
+  text-align: left;
+  padding: 0;
+  min-height: 0;
+  letter-spacing: inherit;
+}
+h4 button:hover {
+  background: none;
+  text-decoration: underline;
+}
+.step p {
+  color: #383e36;
+  font-size: 1.07rem;
+  line-height: 1.65;
+  margin-top: 10px;
+}
+strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+dialog {
+  margin: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 20px;
+  max-width: min(95vw, 510px);
+  width: 100%;
+  max-height: 86dvh;
+}
+dialog::backdrop {
+  background: #142a22a6;
+}
+.sheet {
+  padding: 26px;
+}
+.sheet h2 {
+  margin: 0;
+  font-size: 1.8rem;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin: 18px 0;
+}
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  padding: 13px;
+  border-radius: 10px;
+  border: 1px solid #a4a99d;
+  margin-top: 6px;
+  background: white;
+  color: var(--ink);
+  font: 400 1rem DM;
+}
+.wide {
+  width: 100%;
+  margin-top: 18px;
+}
+.paper {
+  display: none;
+}
+.cook {
+  max-width: 790px;
+  margin: 30px auto;
+  padding-bottom: 100px;
+}
+progress {
+  width: 100%;
+  accent-color: var(--red);
+  height: 10px;
+  margin: 12px 0 6vh;
+}
+.cook h1 {
+  font-size: clamp(2.35rem, 5vw, 4.5rem);
+}
+.cook section p {
+  font-size: clamp(1.42rem, 2.5vw, 2.1rem);
+  line-height: 1.55;
+}
+.cook strong {
+  color: var(--red);
+}
+footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin: auto;
+  max-width: 830px;
+  background: var(--paper);
+  padding: 16px 2% calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 800px) {
+  header {
+    height: 68px;
+  }
+  .brand {
+    font-size: 31px;
+  }
+  .intro p {
+    font-size: 1rem;
+  }
+  .intro {
+    padding-bottom: 24px;
+  }
+  .tools {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .tools > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+  .sizes {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .sizes button {
+    flex: 1;
+  }
+  .adjust {
+    padding-right: 0;
+  }
+  .spread {
+    display: block;
+    padding-top: 28px;
+  }
+  .spread section + section {
+    margin-top: 38px;
+  }
+  .step {
+    grid-template-columns: 29px 1fr;
+  }
+  footer,
+  footer button {
+    gap: 5px;
+    font-size: 0.91rem;
+  }
+  footer button,
+  footer .primary {
+    padding: 0 9px;
+  }
+  footer .primary svg:last-child {
+    margin: 0;
+  }
+  .sheet {
+    padding: 19px;
+  }
+  .cook {
+    margin-top: 20px;
+  }
+}
+@media (max-width: 380px) {
+  footer button svg,
+  nav button svg {
+    display: none;
+  }
+  h1 {
+    font-size: 2.65rem;
+  }
+}
+@page {
+  margin: 13mm;
+}
+@media print {
+  :root {
+    font-size: 10pt;
+    background: white;
+    --ink: black;
+    --red: black;
+  }
+  main,
+  .paper {
+    display: block;
+    width: 100%;
+    padding: 0;
+  }
+  header,
+  .sizes,
+  .cook,
+  .tools button,
+  dialog[open],
+  .eyebrow {
+    display: none !important;
+  }
+  .intro,
+  .tools {
+    padding: 5pt 0;
+  }
+  h1 {
+    font-size: 25pt;
+    margin: 0 0 5pt;
+  }
+  h2 {
+    font-size: 16pt;
+    margin: 0 0 6pt;
+  }
+  h3 {
+    margin: 8pt 0 2pt;
+  }
+  h4 {
+    font-size: 12pt;
+  }
+  .spread {
+    display: grid;
+    grid-template-columns: 36% 1fr;
+    gap: 4%;
+    padding-top: 10pt;
+  }
+  .spread section + section {
+    margin: 0;
+  }
+  .step {
+    padding: 5pt 0;
+    grid-template-columns: 18pt 1fr;
+    gap: 4pt;
+  }
+  .step > span {
+    font-size: 12pt;
+  }
+  .step p {
+    line-height: 1.35;
+    margin-top: 3pt;
+    font-size: 10pt;
+  }
+  .ingredient {
+    padding: 4pt 0;
+    min-height: 0;
+    font-size: 9pt;
+    gap: 5pt;
+  }
+  .ingredient[aria-pressed="true"] {
+    text-decoration: none;
+    color: black;
+  }
+  .box {
+    width: 10pt;
+    height: 10pt;
+  }
+  .box svg {
+    display: none;
+  }
+  .step,
+  .ingredient {
+    break-inside: avoid;
+  }
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+  }
+}
+.import > p {
+  margin-top: 16px;
+}
+textarea {
+  resize: vertical;
+  height: clamp(130px, 24vh, 280px);
+  font-family: monospace;
+  font-size: 16px;
+  white-space: pre-wrap;
+}
+.import .example {
+  padding: 0;
+  font-size: 0.94rem;
+  text-decoration: underline;
+  margin-top: -14px;
+}
+.fine {
+  font-size: 0.9rem;
+  color: #5e665c;
+}
+.error {
+  padding: 12px 16px;
+  color: #7c3317;
+  background: #fae8d9;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
+.error p + p {
+  margin-top: 8px;
+}
+.separate {
+  display: block;
+}
+@media (max-width: 520px) {
+  nav,
+  nav button {
+    gap: 5px;
+  }
+  nav button {
+    padding: 0 6px;
+    font-size: 0.94rem;
+  }
+  .brand {
+    gap: 5px;
+    font-size: 29px;
+  }
+}
+@media print {
+  .intro p {
+    max-width: none;
+    font-size: 9.5pt;
+  }
+  .step {
+    padding: 4pt 0;
+  }
+  .step p {
+    line-height: 1.28;
+  }
+  .intro,
+  .tools {
+    padding: 3pt 0;
+  }
+  .spread {
+    padding-top: 7pt;
+  }
+  .spread section h2 {
+    font-size: 14pt;
+  }
+  .intro h1 {
+    font-size: 22pt;
+  }
+}
+.account,
+.actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.account {
+  margin-top: 16px;
+  flex-direction: column;
+  align-items: stretch;
+}
+.entry {
+  border-top: 1px solid var(--rule);
+  padding: 10px 0;
+  font-weight: 600;
+}
+a.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.actions {
+  margin-bottom: 18px;
+  font-size: 0.95rem;
+}
+.actions a {
+  text-decoration: underline;
+}
+@media (max-width: 380px) {
+  nav button[aria-label="My recipes"] svg {
+    display: block;
+  }
+  nav button {
+    padding: 0 4px;
+  }
+}
+@media print {
+  .actions {
+    display: none;
+  }
+}
+.editor details {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 12px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.pair,
+.extras {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pair label {
+  flex: 1;
+  min-width: 0;
+}
+.editor textarea {
+  height: 115px;
+  font: 400 1rem DM;
+}
+.editor label {
+  margin-block: 12px;
+}
+.editor input,
+.editor select {
+  padding: 10px;
+}
+.extras {
+  border-top: 1px solid var(--rule);
+  margin-top: 25px;
+  padding: 20px 0;
+  flex-wrap: wrap;
+}
+.extras a {
+  font-weight: 600;
+  text-decoration: underline;
+}
+@media print {
+  .extras {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .brand {
+    font-size: 25px;
+  }
+  .brand svg {
+    width: 21px;
+  }
+}
+.ingredient-title h2 {
+  margin-bottom: 0;
+}
+.ingredient-title {
+  margin-bottom: 20px;
+}
+.ingredient-title button {
+  color: var(--red);
+  text-decoration: underline;
+}
+.unitrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  gap: 10px;
+  font-weight: 500;
+}
+.unitrow select {
+  width: 46%;
+}
+.sticky-bottom {
+  position: sticky;
+  bottom: 0;
+}
+@media print {
+  .ingredient-title {
+    margin-bottom: 0;
+  }
+  .ingredient-title button {
+    display: none;
+  }
+}

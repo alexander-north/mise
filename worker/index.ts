@@ -1,0 +1,146 @@
+import { z } from "zod";
+import { schema } from "../src/recipe.ts";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { createAuthClient } from "./.sdk/index.ts";
+import { readRecipe, limit } from "../src/import.ts";
+type Bindings = {
+  DB: D1Database;
+  APP_ORIGIN: string;
+  ISSUER: string;
+  CLIENT_ID: string;
+  CLIENT_SECRET: string;
+  SESSION_SECRET: string;
+};
+type Env = { Bindings: Bindings; Variables: { owner: string } };
+const app = new Hono<Env>();
+app.use("*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store");
+  c.header("Referrer-Policy", "same-origin");
+  c.header("X-Content-Type-Options", "nosniff");
+});
+app.onError((_e, c) =>
+  c.json({ error: "Could not complete the request. Please try again." }, 500),
+);
+app.get("/api/schema/v1", (c) => c.json(z.toJSONSchema(schema)));
+app.get("/api/health", async (c) => {
+  await c.env.DB.prepare("SELECT slug FROM publications LIMIT 0").all();
+  return c.json({ app: "mise", status: "ok" });
+});
+app.all("/auth/*", async (c) => {
+  if (!c.env.APP_ORIGIN) return c.text("Login unavailable", 503);
+  const response = await createAuthClient(c.env).handle(c.req.raw);
+  return response ?? c.notFound();
+});
+app.get("/api/session", async (c) => {
+  if (new URL(c.req.url).origin !== c.env.APP_ORIGIN)
+    return c.json({ signedIn: false, login: false });
+  const user = await createAuthClient(c.env).getSession(c.req.raw);
+  return c.json({ signedIn: !!user, login: true, name: user?.name });
+});
+app.get("/api/public/:slug", async (c) => {
+  const snapshot = await c.env.DB.prepare(
+    "SELECT document FROM publications WHERE slug=?",
+  )
+    .bind(c.req.param("slug"))
+    .first<string>("document");
+  return snapshot
+    ? c.body(snapshot, 200, { "Content-Type": "application/json" })
+    : c.notFound();
+});
+app.use("/api/drafts/*", async (c, next) => {
+  if (!c.env.APP_ORIGIN || new URL(c.req.url).origin !== c.env.APP_ORIGIN)
+    return c.json({ error: "Use the main Mise site to sign in." }, 403);
+  if (c.req.method !== "GET" && c.req.header("Origin") !== c.env.APP_ORIGIN)
+    return c.json({ error: "Request origin mismatch." }, 403);
+  const user = await createAuthClient(c.env).getSession(c.req.raw);
+  if (!user) return c.json({ error: "Sign in to open your recipes." }, 401);
+  c.set("owner", JSON.stringify([user.issuer, user.sub]));
+  await next();
+});
+app.get("/api/drafts", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, json_extract(draft,'$.title') AS title, slug, r.revision, p.revision AS live FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id WHERE owner_id=? ORDER BY updated_at DESC LIMIT 100",
+  )
+    .bind(c.get("owner"))
+    .all();
+  return c.json(results);
+});
+app.get("/api/drafts/:id", async (c) => {
+  const row = await c.env.DB.prepare(
+    "SELECT draft, r.revision, p.revision AS live, slug FROM recipes r LEFT JOIN publications p ON p.recipe_id=r.id WHERE id=? AND owner_id=?",
+  )
+    .bind(c.req.param("id"), c.get("owner"))
+    .first<{
+      draft: string;
+      revision: number;
+      slug: string | null;
+      live: number | null;
+    }>();
+  return row ? c.json({ ...row, draft: JSON.parse(row.draft) }) : c.notFound();
+});
+app.use(
+  "/api/drafts/*",
+  bodyLimit({
+    maxSize: limit,
+    onError: (c) => c.json({ error: "Recipe exceeds 128 KiB." }, 413),
+  }),
+);
+app.put("/api/drafts/:id", async (c) => {
+  if (c.req.header("Content-Type")?.split(";")[0] !== "application/json")
+    return c.json({ error: "Expected JSON." }, 415);
+  const parsed = readRecipe(await c.req.text());
+  if (!parsed.ok) return c.json({ error: parsed.errors.join(" ") }, 400);
+  const doc = JSON.stringify(parsed.recipe);
+  if (new TextEncoder().encode(doc).length > limit)
+    return c.json({ error: "Formatted recipe exceeds 128 KiB." }, 413);
+  const owner = c.get("owner");
+  if (c.req.param("id") === "new") {
+    const id = crypto.randomUUID();
+    const result = await c.env.DB.prepare(
+      "INSERT INTO recipes(id,owner_id,draft) SELECT ?,?,? WHERE (SELECT count(*) FROM recipes WHERE owner_id=?)<100",
+    )
+      .bind(id, owner, doc, owner)
+      .run();
+    if (!result.meta.changes)
+      return c.json({ error: "Your notebook is full (100 recipes)." }, 409);
+    return c.json({ id, revision: 1 }, 201);
+  }
+  const id = c.req.param("id");
+  const revision = Number(c.req.header("If-Match"));
+  if (!Number.isSafeInteger(revision) || revision < 1)
+    return c.json({ error: "A revision is required." }, 400);
+  const result = await c.env.DB.prepare(
+    "UPDATE recipes SET draft=?, revision=revision+1,updated_at=unixepoch() WHERE id=? AND owner_id=? AND revision=?",
+  )
+    .bind(doc, id, owner, revision)
+    .run();
+  if (!result.meta.changes)
+    return c.json(
+      { error: "Draft unavailable or changed. Reopen it before saving." },
+      409,
+    );
+  return c.json({ id, revision: revision + 1 });
+});
+app.post("/api/drafts/:id/publish", async (c) => {
+  const revision = Number(c.req.header("If-Match"));
+  if (!Number.isSafeInteger(revision) || revision < 1)
+    return c.json({ error: "A revision is required." }, 400);
+  const slug = await c.env.DB.prepare(
+    `INSERT INTO publications(slug,recipe_id,document,revision)
+ SELECT ?,id,draft,revision FROM recipes WHERE id=? AND owner_id=? AND revision=?
+ ON CONFLICT(recipe_id) DO UPDATE SET document=excluded.document, revision=excluded.revision, published_at=unixepoch()
+ RETURNING slug`,
+  )
+    .bind(crypto.randomUUID(), c.req.param("id"), c.get("owner"), revision)
+    .first<string>("slug");
+  return slug
+    ? c.json({ slug })
+    : c.json(
+        { error: "Draft unavailable or changed. Reopen it before publishing." },
+        409,
+      );
+});
+app.notFound((c) => c.json({ error: "Recipe or page not found." }, 404));
+export default app;

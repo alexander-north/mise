@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "title": "Crisp skillet potatoes",
+  "yield": {
+    "amount": 2,
+    "unit": "servings"
+  },
+  "ingredients": [
+    {
+      "id": "potatoes",
+      "name": "Cooked potatoes",
+      "amount": 400,
+      "unit": "g",
+      "scaling": "linear",
+      "note": "diced"
+    },
+    {
+      "id": "oil",
+      "name": "Olive oil",
+      "amount": 30,
+      "unit": "mL",
+      "scaling": "linear"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start the potatoes",
+      "text": "Warm {oil} oil in a skillet. Add {potatoes} diced potatoes in a single layer.",
+      "uses": [
+        {
+          "ingredient": "oil",
+          "amount": 10
+        },
+        {
+          "ingredient": "potatoes",
+          "amount": 400
+        }
+      ]
+    },
+    {
+      "title": "Crisp the edges",
+      "text": "Drizzle with {oil} oil. Turn and cook until golden.",
+      "uses": [
+        {
+          "ingredient": "oil",
+          "amount": 20
+        }
+      ]
+    }
+  ]
+}

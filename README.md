@@ -17,11 +17,20 @@ For account features, run `npm run identity -- <path-to-authorized-x-auth-v1-che
 
 The local browser test requires the pinned SDK and Chromium. Run `npx playwright install chromium` or set CHROME_PATH to an installed Chromium executable, then `npm run test:browser` after building. It uses disposable local test identities and SQLite. The ownership test skips without the SDK.
 
+## Mise traffic and cost controls
+
+The example configuration targets a dedicated Mise Worker and D1 database. Keep the five numeric rate-limit namespaces exclusive to Mise. Use distinct namespaces for separate environments. Before release copy the `ratelimits`, `limits`, `observability`, `workers_dev` and `vars.MISE_SCANS` settings into the ignored wrangler.jsonc (plain JSON), retain the custom domain, and apply migrations through 0006 to Mise only. The npm deployment check rejects missing guards or enabled scans. Verify plan support for the 30 ms CPU limit before deployment. A Workers Free account already enforces a smaller platform limit.
+
+- Per minute per Cloudflare location, each IP gets 120 API reads, 40 mutations and 15 authentication requests. Signed-in mutations also share a 30 per minute account limit. Each traffic category has its own aggregate ceiling of 600 per minute per location. Native counters are approximate. Missing limiters fail closed. A throttle returns 429 with Retry-After. Static assets bypass these checks.
+- D1 atomically reserves 500 write units per writer and 5,000 across Mise per UTC day. Draft saves, publishing, profile updates, hearts and unit changes cost one unit per attempt. Batch preferences cost one per five entries, rounded up. A reset reserves the maximum 40 units. Attempts can count even when later validation fails. When exhausted, reads and taking recipes private remain available subject to minute limits. The counters store the latest day and usage for each writer.
+- Watch the Mise Worker logs for mise.write_budget at 80%, 98% and 100%, and mise.throttled for minute limits. Warnings omit request data. Automatic invocation logs are disabled. These local warnings do not send emails or change provider billing. Rejected traffic still invokes the Worker. These limits cannot guarantee a dollar maximum.
+- Run npm run test:limits with Node 24 to exercise local Wrangler rate bindings and ephemeral D1. The other tests include simulated signed-in sessions and provider responses.
+
 ## Recipe import
 
 Manual entry and **Paste recipe JSON** work without a model key. Copy instructions for the current schema and a complete example. JSON stays in the tab through validation and preview. **Scan with OpenAI** is optional and requires sign-in. The cook explicitly chooses to send text or one photo. Check the transcription before saving, especially handwritten numbers and repeated ingredients.
 
-Hosted imports default to off. To enable in a separate test environment, apply migration `0005_imports.sql`, set the Worker secret `VISION_API_KEY` and configure `VISION_PROVIDER=openai` and `VISION_IMPORT_LIMIT` as a positive integer. For example, `30` allows 30 provider attempts across all accounts for that database, including earlier reservations. Set the cap against current provider prices. It counts requests rather than dollars. Remove the provider setting to turn scans off.
+Hosted imports stay off even if old provider credentials remain. For isolated local testing only, set MISE_SCANS=enabled, apply migration `0005_imports.sql`, set the Worker secret `VISION_API_KEY` and configure `VISION_PROVIDER=openai` and `VISION_IMPORT_LIMIT` as a positive integer. For example, `30` allows 30 provider attempts across all accounts for that database, including earlier reservations. Set the cap against current provider prices. It counts requests rather than dollars. Remove the provider setting to turn scans off.
 
 - The Worker reserves a slot atomically before dispatch. Each account gets three attempts per UTC day. Duplicate submissions by the same account on the same day are blocked, and failed attempts consume a slot. D1 keeps the account key, UTC day and a fingerprint only.
 - The browser accepts JPEG, PNG and WebP files up to 16 MB. It re-encodes one JPEG frame at up to 2048 pixels per side. The request is limited to 4 MiB. Text is limited to 12,000 characters and 16,000 UTF-8 bytes.

@@ -14,9 +14,10 @@
     "deploy": "npm run build && wrangler deploy",
     "prebuild": "node scripts/identity.mjs",
     "identity": "node scripts/identity.mjs",
+    "test:limits": "node --experimental-strip-types tests/limits.mjs",
     "test:browser": "node --experimental-strip-types tests/browser.mjs",
     "pretest": "node scripts/identity.mjs",
-    "predeploy": "node scripts/require-identity.mjs"
+    "predeploy": "node --experimental-strip-types scripts/require-identity.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

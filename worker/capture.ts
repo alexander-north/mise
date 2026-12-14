@@ -5,13 +5,15 @@ import { readRecipe } from "../src/import.ts";
 import { schema } from "../src/recipe.ts";
 
 type Settings = {
+  MISE_SCANS?: string;
   VISION_PROVIDER?: string;
   VISION_API_KEY?: string;
   VISION_IMPORT_LIMIT?: string;
 };
 export function capacity(settings: Settings) {
   const cap = Number(settings.VISION_IMPORT_LIMIT);
-  return settings.VISION_PROVIDER === "openai" &&
+  return settings.MISE_SCANS === "enabled" &&
+    settings.VISION_PROVIDER === "openai" &&
     settings.VISION_API_KEY?.trim() &&
     Number.isSafeInteger(cap) &&
     cap > 0

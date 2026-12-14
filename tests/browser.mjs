@@ -1,5 +1,6 @@
 // Offline browser QA with the built UI, real Worker handlers, local test identities and in-memory SQLite.
 import { chromium } from "playwright";
+import { guards } from "./guards.fixture.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -14,6 +15,7 @@ db.exec(
     readFileSync("migrations/0003_authors.sql", "utf8") +
     readFileSync("migrations/0004_visibility.sql", "utf8") +
     readFileSync("migrations/0005_imports.sql", "utf8") +
+    readFileSync("migrations/0006_usage.sql", "utf8") +
     readFileSync("examples/demo.sql", "utf8"),
 );
 const DB = {
@@ -33,6 +35,7 @@ const DB = {
 };
 const origin = "https://mise.invalid";
 const env = {
+  ...guards(),
   DB,
   APP_ORIGIN: origin,
   ISSUER: "https://issuer.invalid/test",
@@ -588,6 +591,7 @@ try {
     "Whole-item suggestion and independent author/reader units passed",
   );
   Object.assign(env, {
+    MISE_SCANS: "enabled",
     VISION_PROVIDER: "openai",
     VISION_API_KEY: "fixture",
     VISION_IMPORT_LIMIT: "3",

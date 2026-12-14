@@ -1,14 +1,16 @@
+import { WholeOptions } from "./Adjust";
 import { Fold } from "./Motion";
 import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import {
   display,
   fmt,
+  yieldText,
   type Recipe,
   type Ingredient,
   type Step,
 } from "./recipe";
-import { available, conversion, type Units } from "./units";
+import { equivalent, chart, available, conversion, type Units } from "./units";
 
 export type Choices = {
   units: Units;
@@ -36,7 +38,7 @@ function UnitSelect({
         {children}
       </span>
     ) : (
-      <small>Only the original unit is available.</small>
+      <small>{i.unit || "Count"}</small>
     );
   const select = (
     <select
@@ -63,12 +65,30 @@ function UnitSelect({
     <label>Unit{select}</label>
   );
 }
+function optionsNote(i: Ingredient) {
+  if (!available(i).length)
+    return <small>No conversion is defined for this unit.</small>;
+  const grams = equivalent(i);
+  return (
+    <small className="conversion-note">
+      {grams ? (
+        <a href={chart} target="_blank" rel="noreferrer">
+          1 US cup ≈ {grams} g · King Arthur Baking
+        </a>
+      ) : (
+        "No weight-to-volume equivalent for this ingredient."
+      )}
+    </small>
+  );
+}
 function Controls({
+  recipe,
   i,
   prefs,
   resize,
   close,
 }: {
+  recipe: Recipe;
   i: Ingredient;
   prefs: Choices;
   resize?: (v: number) => void;
@@ -94,6 +114,7 @@ function Controls({
           <X size={18} />
         </button>
       </div>
+      {optionsNote(i)}
       {scalable && (
         <form
           onSubmit={(e) => {
@@ -125,10 +146,20 @@ function Controls({
           </button>
         </form>
       )}
+      {scalable && valid && (
+        <WholeOptions
+          r={recipe}
+          ratio={ratio}
+          onPick={(_id, _n, factor) => set(String(base * factor))}
+        />
+      )}
       {scalable ? (
         <small>
           {valid
-            ? fmt(ratio * 100) + "% of the original recipe"
+            ? yieldText(recipe, ratio) +
+              " · " +
+              fmt(ratio * 100) +
+              "% of original"
             : "Enter an amount between 0.001× and 100×."}
         </small>
       ) : resize ? (
@@ -204,6 +235,7 @@ export function Ingredients({
               {open === i.id && (
                 <div>
                   <Controls
+                    recipe={recipe}
                     key={i.id + prefs.units[i.id] + ":" + prefs.scale}
                     i={i}
                     prefs={prefs}

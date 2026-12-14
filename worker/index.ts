@@ -1,3 +1,5 @@
+import { protect, accountLimit, reserve, type Guards } from "./guards.ts";
+import { capture, capacity, maxBody } from "./capture.ts";
 import { library } from "./library.ts";
 import { shortId } from "../src/paths.ts";
 import { z } from "zod";
@@ -6,13 +8,17 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createAuthClient } from "./.sdk/index.ts";
 import { readRecipe, limit } from "../src/import.ts";
-type Bindings = {
+type Bindings = Guards & {
+  MISE_SCANS?: string;
   DB: D1Database;
   APP_ORIGIN: string;
   ISSUER: string;
   CLIENT_ID: string;
   CLIENT_SECRET: string;
   SESSION_SECRET: string;
+  VISION_PROVIDER?: string;
+  VISION_API_KEY?: string;
+  VISION_IMPORT_LIMIT?: string;
 };
 export type Env = {
   Bindings: Bindings;
@@ -28,6 +34,8 @@ app.use("*", async (c, next) => {
 app.onError((_e, c) =>
   c.json({ error: "Could not complete the request. Please try again." }, 500),
 );
+app.use("/api/*", protect);
+app.use("/auth/*", protect);
 app.route("/api", library);
 app.get("/api/schema/v1", (c) => c.json(z.toJSONSchema(schema)));
 app.get("/api/health", async (c) => {
@@ -58,6 +66,21 @@ app.get("/api/session", async (c) => {
   const user = await createAuthClient(c.env).getSession(c.req.raw);
   return c.json({
     signedIn: !!user,
+    hosted: capacity(c.env) > 0,
+    // Stable across display-name changes without returning the identity subject.
+    workspace: user
+      ? Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest(
+              "SHA-256",
+              new TextEncoder().encode(
+                JSON.stringify(["mise.work", user.issuer, user.sub]),
+              ),
+            ),
+          ),
+          (byte) => byte.toString(16).padStart(2, "0"),
+        ).join("")
+      : undefined,
     login: true,
     name: user
       ? await authorName(
@@ -87,13 +110,42 @@ const authenticated: MiddlewareHandler<Env> = async (c, next) => {
   if (!user) return c.json({ error: "Sign in to open your recipes." }, 401);
   c.set("owner", JSON.stringify([user.issuer, user.sub]));
   c.set("name", user.name ?? "");
+  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+    const denied = await accountLimit(c, c.get("owner"));
+    if (denied) return denied;
+  }
   await next();
 };
+app.post(
+  "/api/capture",
+  async (c, next) =>
+    capacity(c.env)
+      ? next()
+      : c.json(
+          {
+            error:
+              "Hosted imports are disabled. Paste recipe JSON or enter it manually.",
+          },
+          503,
+        ),
+  authenticated,
+  bodyLimit({
+    maxSize: maxBody,
+    onError: (c) => c.json({ error: "Image exceeds the upload limit." }, 413),
+  }),
+  capture,
+);
 app.use("/api/drafts/*", authenticated);
+const budget: MiddlewareHandler<Env> = async (c, next) => {
+  const denied = await reserve(c, c.get("owner"));
+  if (denied) return denied;
+  await next();
+};
 app.put(
   "/api/profile",
   authenticated,
   bodyLimit({ maxSize: 1024 }),
+  budget,
   async (c) => {
     const parsed = z
       .strictObject({ name: profileName })
@@ -139,7 +191,7 @@ app.use(
     onError: (c) => c.json({ error: "Recipe exceeds 128 KiB." }, 413),
   }),
 );
-app.put("/api/drafts/:id", async (c) => {
+app.put("/api/drafts/:id", budget, async (c) => {
   if (c.req.header("Content-Type")?.split(";")[0] !== "application/json")
     return c.json({ error: "Expected JSON." }, 415);
   const parsed = readRecipe(await c.req.text());
@@ -175,7 +227,7 @@ app.put("/api/drafts/:id", async (c) => {
     );
   return c.json({ id, revision: revision + 1 });
 });
-app.post("/api/drafts/:id/publish", async (c) => {
+app.post("/api/drafts/:id/publish", budget, async (c) => {
   const revision = Number(c.req.header("If-Match"));
   if (!Number.isSafeInteger(revision) || revision < 1)
     return c.json({ error: "A revision is required." }, 400);

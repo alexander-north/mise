@@ -732,3 +732,94 @@ main select:not(.unit-pill select) {
     grid-template-columns: 1fr;
   }
 }
+.measurements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+  min-width: 0;
+}
+.measurements legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.measurements button {
+  padding-inline: 9px;
+  font-size: 0.94rem;
+}
+.inline-controls .conversion-note {
+  display: block;
+  line-height: 1.4;
+}
+.conversion-note a,
+.editor .fine a {
+  text-decoration: underline;
+}
+@media print {
+  .manual-json,
+  .notice,
+  .profile-panel,
+  .fold:has(.adjust-box),
+  .fold:has(.inline-controls) {
+    display: none !important;
+  }
+}
+.import-tabs {
+  gap: 14px;
+}
+.import-tabs button {
+  flex: 1;
+  padding-inline: 2px;
+  line-height: 1.2;
+}
+.capture {
+  min-width: 0;
+}
+.capture-source {
+  display: flex;
+  gap: 6px;
+  border-radius: 14px;
+  background: #ebe8dc;
+  padding: 4px;
+}
+.capture-source button {
+  flex: 1;
+}
+.capture-source [aria-pressed="true"] {
+  background: #fffdf7;
+  box-shadow: 0 1px 4px #173e3217;
+}
+.capture small {
+  font-weight: 400;
+}
+.capture input[type="file"] {
+  font-size: 0.9rem;
+}
+.capture ::file-selector-button {
+  background: #f4e3d5;
+  padding: 8px;
+  color: var(--red);
+  border-radius: 8px;
+  margin-right: 8px;
+  cursor: pointer;
+}
+.writing .capture textarea {
+  min-height: 12em;
+  height: 28vh;
+  font-family: DM, sans-serif;
+}
+.whole-options {
+  margin-block: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 0.94rem;
+}
+.whole-options button {
+  padding-inline: 4px;
+  color: var(--red);
+  text-align: left;
+}
+.measurements button {
+  flex: 1 0 auto;
+}

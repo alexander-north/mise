@@ -1,5 +1,8 @@
+import { Capture } from "./Capture";
 import { Fold } from "./Motion";
 import { useState } from "react";
+import type { Session } from "./notebook";
+import { useRecovery, type Recovery } from "./recovery";
 import { z } from "zod";
 import { Copy, ClipboardCheck, ArrowRight } from "lucide-react";
 import { schema, type Recipe } from "./recipe";
@@ -17,96 +20,148 @@ JSON Schema:
   "\nWorking example:\n" +
   example;
 export function ImportRecipe({
-  text,
-  edit,
+  session,
+  initial = "",
+  path = location.pathname,
   preview,
 }: {
-  text: string;
-  edit: (s: string) => void;
-  preview: (r: Recipe, w: string[]) => void;
+  session: Session;
+  initial?: string;
+  path?: string;
+  preview: (r: Recipe, w: string[], recovery?: Recovery) => void;
 }) {
+  const typed = useRecovery(session, initial, path);
+  const extracted = useRecovery(session, "", "/import/scan");
+  const [scan, choose] = useState(path === "/import" && !!extracted.value);
+  const work = scan ? extracted : typed;
+  const { value: text, set: edit } = work;
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState(false);
   const [errors, report] = useState<string[]>([]);
   return (
     <div className="import">
-      <p>
-        Give these instructions and your recipe photo to ChatGPT. Paste its JSON
-        response below.
-      </p>
-      <button
-        className="outline wide"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(prompt);
-            setCopied(true);
-          } catch {
-            setManual(true);
-          }
-        }}
-      >
-        {copied ? <ClipboardCheck /> : <Copy />}
-        {copied ? "Instructions copied" : "Copy instructions"}
-      </button>
-      <Fold>
-        {manual && (
-          <label>
-            Copy this prompt manually
-            <textarea
-              readOnly
-              value={prompt}
-              onFocus={(e) => e.currentTarget.select()}
-            />
-          </label>
-        )}
-      </Fold>
-      <label>
-        Recipe JSON
-        <textarea
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          value={text}
-          onChange={(e) => {
-            edit(e.target.value);
-            report([]);
-          }}
-          placeholder={'{ "schemaVersion": 1, … }'}
-        />
-      </label>
-      <Fold>
-        {text === "" && (
+      {path === "/import" && (
+        <div className="tabs import-tabs">
           <button
-            className="example"
+            aria-pressed={!scan}
             onClick={() => {
-              edit(example);
+              choose(false);
               report([]);
             }}
           >
-            Try the split-oil example
+            Paste recipe JSON
           </button>
-        )}
-        {errors.length > 0 && (
-          <div role="alert" className="error">
-            {errors.map((e, k) => (
-              <p key={k}>{e}</p>
-            ))}
-          </div>
-        )}
-      </Fold>
-      <p className="fine">
-        Preview stays in this tab. Nothing is saved or published.
-      </p>
-      <button
-        className="primary wide"
-        onClick={() => {
-          const result = readRecipe(text);
-          if (result.ok) preview(result.recipe, result.warnings);
-          else report(result.errors);
-        }}
-      >
-        Preview recipe <ArrowRight />
-      </button>
+          <button
+            aria-pressed={scan}
+            onClick={() => {
+              choose(true);
+              report([]);
+            }}
+          >
+            Scan with OpenAI
+          </button>
+        </div>
+      )}
+      {scan && !extracted.recovery ? (
+        <Capture
+          session={session}
+          onResult={(json, errors) => {
+            extracted.set(json);
+            report(errors);
+          }}
+        />
+      ) : (
+        <>
+          {scan ? (
+            <p>
+              Check the transcription. Preview the recipe to edit ingredients
+              and steps.
+            </p>
+          ) : (
+            <>
+              <p>
+                Give these instructions and your recipe photo to ChatGPT. Paste
+                its JSON response below.
+              </p>
+              <button
+                className="outline wide"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(prompt);
+                    setCopied(true);
+                  } catch {
+                    setManual(true);
+                  }
+                }}
+              >
+                {copied ? <ClipboardCheck /> : <Copy />}
+                {copied ? "Instructions copied" : "Copy instructions"}
+              </button>
+              <Fold>
+                {manual && (
+                  <label>
+                    Copy this prompt manually
+                    <textarea
+                      readOnly
+                      value={prompt}
+                      onFocus={(e) => e.currentTarget.select()}
+                    />
+                  </label>
+                )}
+              </Fold>
+            </>
+          )}
+          <label>
+            Recipe JSON
+            <textarea
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={text}
+              onChange={(e) => {
+                edit(e.target.value);
+                report([]);
+              }}
+              placeholder={'{ "schemaVersion": 1, … }'}
+            />
+          </label>
+          {work.notice(() => report([]))}
+          <Fold>
+            {!scan && text === "" && (
+              <button
+                className="example"
+                onClick={() => {
+                  edit(example);
+                  report([]);
+                }}
+              >
+                Try the split-oil example
+              </button>
+            )}
+            {errors.length > 0 && (
+              <div role="alert" className="error">
+                {errors.map((e, k) => (
+                  <p key={k}>{e}</p>
+                ))}
+              </div>
+            )}
+          </Fold>
+          <p className="fine">
+            Preview stays in this tab. Nothing is saved or published.
+          </p>
+          <button
+            className="primary wide"
+            onClick={() => {
+              const result = readRecipe(text);
+              if (result.ok)
+                preview(result.recipe, result.warnings, work.recovery);
+              else report(result.errors);
+            }}
+          >
+            Preview recipe <ArrowRight />
+          </button>
+        </>
+      )}
     </div>
   );
 }

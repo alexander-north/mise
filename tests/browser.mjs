@@ -1,5 +1,6 @@
 // Offline browser QA with the built UI, real Worker handlers, local test identities and in-memory SQLite.
 import { chromium } from "playwright";
+import { guards } from "./guards.fixture.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -13,6 +14,8 @@ db.exec(
     readFileSync("migrations/0002_library.sql", "utf8") +
     readFileSync("migrations/0003_authors.sql", "utf8") +
     readFileSync("migrations/0004_visibility.sql", "utf8") +
+    readFileSync("migrations/0005_imports.sql", "utf8") +
+    readFileSync("migrations/0006_usage.sql", "utf8") +
     readFileSync("examples/demo.sql", "utf8"),
 );
 const DB = {
@@ -32,6 +35,7 @@ const DB = {
 };
 const origin = "https://mise.invalid";
 const env = {
+  ...guards(),
   DB,
   APP_ORIGIN: origin,
   ISSUER: "https://issuer.invalid/test",
@@ -59,6 +63,17 @@ try {
     const request = route.request();
     const url = new URL(request.url());
     assert.equal(url.origin, origin);
+    if (url.pathname === "/auth/login") {
+      // Simulate only the return from a successful sign-in in this tab.
+      user = "newcomer";
+      return route.fulfill({
+        contentType: "text/html",
+        body:
+          "<script>location.replace(" +
+          JSON.stringify(url.searchParams.get("returnTo")) +
+          ")</script>",
+      });
+    }
     if (url.pathname.startsWith("/api/")) {
       const cookie = user
         ? sessionCookie +
@@ -103,6 +118,97 @@ try {
       ),
       true,
     );
+  const title = () =>
+    p.getByLabel("Recipe title", { exact: true }).inputValue();
+  const imported = () => p.getByLabel("Recipe JSON").inputValue();
+  await p.goto(origin + "/new");
+  await fill("Recipe title", "Unsaved recipe");
+  await p.reload();
+  assert.equal(await title(), "Unsaved recipe");
+  await p.locator(".brand").click();
+  await p.getByRole("link", { name: "New recipe" }).click();
+  assert.equal(await title(), "Unsaved recipe");
+  user = "reader";
+  await p.reload();
+  assert.equal(await title(), "");
+  user = "";
+  await p.reload();
+  assert.equal(await title(), "");
+  await fill("Recipe title", "Guest recipe");
+  await click("Account");
+  await p.getByRole("link", { name: "Sign in", exact: true }).click();
+  await p.waitForURL(origin + "/new", { waitUntil: "load" });
+  await p.locator(".profile-panel").waitFor({ state: "hidden" });
+  assert.equal(user, "newcomer");
+  assert.equal(await title(), "Guest recipe");
+  await click("Discard changes");
+  await p.reload();
+  assert.equal(await title(), "");
+  user = "author";
+  await p.reload();
+  assert.equal(await title(), "Unsaved recipe");
+  await click("Discard changes");
+  await p.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Storage blocked");
+    };
+  });
+  await fill("Recipe title", "Tab only");
+  await p
+    .getByRole("alert")
+    .filter({ hasText: "Recovery unavailable" })
+    .waitFor();
+  await p.locator(".brand").click();
+  await p.getByRole("link", { name: "New recipe" }).click();
+  assert.equal(await title(), "Tab only");
+  await click("Discard changes");
+  await p.goto(origin + "/import");
+  await click("Scan with OpenAI");
+  await p.getByText(/Hosted imports are off/).waitFor();
+  await click("Paste recipe JSON");
+  await fill("Recipe JSON", '{"partial":');
+  await p.reload();
+  assert.equal(await imported(), '{"partial":');
+  await p.locator(".brand").click();
+  await click("Account");
+  await p.getByRole("link", { name: "Import" }).click();
+  assert.equal(await imported(), '{"partial":');
+  await click("Discard changes");
+  await p.reload();
+  assert.equal(await imported(), "");
+  user = "";
+  await p.reload();
+  await click("Try the split-oil example");
+  await click("Preview recipe");
+  await p.getByText("Unsaved preview").waitFor();
+  const preview = p.url();
+  await p.reload();
+  await click("Sign in to save");
+  await p.route(
+    "**/api/drafts/new",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: "Save unavailable" },
+      }),
+    { times: 1 },
+  );
+  await click("Save");
+  await p.getByText("Save unavailable").waitFor();
+  await p.reload();
+  await click("Save");
+  await p.waitForURL("**/draft/*");
+  await p.goto(origin + "/import");
+  assert.equal(await imported(), "");
+  await p.goto(preview);
+  await p.getByText(/This preview was local/).waitFor();
+  user = "";
+  await p.goto(origin + "/import");
+  assert.equal(await imported(), "");
+  console.log(
+    "Tab recovery, account isolation, discard, simulated sign-in and preview save passed",
+  );
+  user = "author";
   await p.goto(origin);
   await width();
   await click("Account");
@@ -183,6 +289,12 @@ try {
   await click("Add step");
   await p.getByLabel("Add ingredient to step").last().selectOption("i1");
   await p.locator(".step-use summary").last().click();
+  await p.getByLabel("Step title").last().fill("Finish");
+  await p.getByLabel("Instructions").last().fill("Use the rest.");
+  await click("Save");
+  await p.locator(".editor .error").waitFor();
+  assert.match(await p.locator(".editor .error").innerText(), /2 excess/);
+  await p.getByText(/Numbers you type in instructions stay fixed/).waitFor();
   await stepChoice.selectOption("remaining");
   await width();
   await p
@@ -193,6 +305,16 @@ try {
   await p.locator(".step").first().waitFor();
   await width();
   assert.match(await p.locator(".step").innerText(), /Cut 2 apples/);
+  await p.locator(".amount").first().click();
+  await fill("Quantity for Apples", "2.5");
+  await p.getByText("2 · 1 batch", { exact: true }).waitFor();
+  await click("3 · 1.5 batches");
+  await click("Scale recipe");
+  assert.match(await p.locator(".step").innerText(), /Cut 3 apples/);
+  const firstSaved = p.url();
+  await p.goto(origin + "/new");
+  assert.equal(await title(), "");
+  await p.goto(firstSaved);
   const visibility = p.getByRole("switch", { name: "Public recipe" });
   const expectVisibility = async (visible) => {
     await p.locator('[role=switch][aria-checked="' + visible + '"]').waitFor();
@@ -238,6 +360,8 @@ try {
     0,
   );
   await fill("Recipe title", "Revised version");
+  await p.reload();
+  assert.equal(await title(), "Revised version");
   await click("Save");
   await click("Update public version");
   await click("Cancel");
@@ -327,6 +451,16 @@ try {
   await click("Public recipes");
   await p.getByText("Caramelized Pad Thai").click();
   await width();
+  await click("Adjust");
+  await click("US customary");
+  await p.locator(".ingredient").first().getByText("7.76 oz").waitFor();
+  await width();
+  await p.reload();
+  await p.locator(".ingredient").first().getByText("7.76 oz").waitFor();
+  await click("Adjust");
+  await click("Author defaults");
+  await p.locator(".ingredient").first().getByText("220 g").waitFor();
+  await click("Close adjustment");
   await p.locator(".check-item").filter({ hasText: "Neutral oil" }).click();
   assert.equal(await p.locator(".step:has(mark)").count(), 4);
   await p.locator(".amount").first().click();
@@ -427,6 +561,95 @@ try {
   await click("Close quantity controls");
   await panel.waitFor({ state: "detached" });
   console.log("Panel reversal and reduced motion passed");
+  user = "unit-author";
+  await p.goto(origin + "/import");
+  await click("Try the split-oil example");
+  await click("Preview recipe");
+  await click("Edit");
+  await p.locator("summary").first().click();
+  await p.getByRole("combobox", { name: "Display unit" }).selectOption("kg");
+  await click("Save");
+  await expectVisibility(false);
+  await visibility.click();
+  await click("Make public");
+  await expectVisibility(true);
+  const publishedUnits = await p
+    .getByText("View public recipe")
+    .getAttribute("href");
+  user = "unit-reader";
+  await p.goto(origin + publishedUnits);
+  await p.locator(".ingredient").first().getByText("0.4 kg").waitFor();
+  await p.locator(".amount").first().click();
+  await p.getByLabel("Unit for Cooked potatoes").selectOption("g");
+  await p.locator(".ingredient").first().getByText("400 g").waitFor();
+  await p.reload();
+  await p.locator(".ingredient").first().getByText("400 g").waitFor();
+  user = "fresh";
+  await p.reload();
+  await p.locator(".ingredient").first().getByText("0.4 kg").waitFor();
+  console.log(
+    "Whole-item suggestion and independent author/reader units passed",
+  );
+  Object.assign(env, {
+    MISE_SCANS: "enabled",
+    VISION_PROVIDER: "openai",
+    VISION_API_KEY: "fixture",
+    VISION_IMPORT_LIMIT: "3",
+  });
+  await p.goto(origin + "/import");
+  await fill("Recipe JSON", "unfinished");
+  await click("Scan with OpenAI");
+  await width();
+  await p.route("**/api/capture", async (route) => {
+    const data = route.request().postDataJSON();
+    assert.ok(
+      data.text === "Beans" ||
+        data.image.startsWith("data:image/jpeg;base64,/9j/"),
+    );
+    await route.fulfill({
+      json: {
+        json: readFileSync("src/example.json", "utf8"),
+        errors: [],
+        warnings: [],
+      },
+    });
+  });
+  await click("Text");
+  await fill("Recipe text", "Beans");
+  await click("Send to OpenAI");
+  await p.getByText(/Check the transcription/).waitFor();
+  await p.reload();
+  assert.match(await imported(), /Crisp skillet potatoes/);
+  await click("Paste recipe JSON");
+  assert.equal(await imported(), "unfinished");
+  await click("Scan with OpenAI");
+  await click("Discard changes");
+  const fixture = await p.screenshot({ type: "png" });
+  await p.locator('input[type="file"]').setInputFiles({
+    name: "mock.png",
+    mimeType: "image/png",
+    buffer: fixture,
+  });
+  await click("Send to OpenAI");
+  await p.getByText(/Check the transcription/).waitFor();
+  await click("Preview recipe");
+  await p.getByRole("heading", { name: "Crisp skillet potatoes" }).waitFor();
+  await p.getByLabel("Batch multiplier").selectOption("2");
+  for (const media of ["screen", "print"]) {
+    await p.emulateMedia({ media });
+    const method = await p.locator(".step").allInnerTexts();
+    assert.match(method[0], /20 mL/);
+    assert.match(method[1], /40 mL/);
+    assert.match(await p.locator(".list").innerText(), /60 mL/);
+  }
+  await p.emulateMedia({ media: "screen" });
+  await click("Start cooking");
+  assert.match(await p.locator(".cook").innerText(), /20 mL/);
+  await click("Done");
+  assert.match(await p.locator(".cook").innerText(), /40 mL/);
+  console.log(
+    "Hosted text and image, independent JSON work, doubled split in print and cooking passed",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Private edits, anonymous read, private access denial and independent copy passed",

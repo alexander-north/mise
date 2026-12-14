@@ -3,7 +3,7 @@
   "name": "mise-local",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "assets": {
     "directory": "./dist",
@@ -19,5 +19,60 @@
       "database_name": "mise-local",
       "database_id": "REPLACE_WITH_D1_DATABASE_ID"
     }
-  ]
+  ],
+  "vars": {
+    "MISE_SCANS": "disabled"
+  },
+  "limits": {
+    "cpu_ms": 30
+  },
+  "ratelimits": [
+    {
+      "name": "MISE_READ",
+      "namespace_id": "731264810",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    },
+    {
+      "name": "MISE_WRITE",
+      "namespace_id": "731264811",
+      "simple": {
+        "limit": 40,
+        "period": 60
+      }
+    },
+    {
+      "name": "MISE_AUTH",
+      "namespace_id": "731264812",
+      "simple": {
+        "limit": 15,
+        "period": 60
+      }
+    },
+    {
+      "name": "MISE_ACCOUNT",
+      "namespace_id": "731264813",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "MISE_TOTAL",
+      "namespace_id": "731264814",
+      "simple": {
+        "limit": 600,
+        "period": 60
+      }
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
+  }
 }

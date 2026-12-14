@@ -1,3 +1,4 @@
+import { available } from "./units.ts";
 import { schema, fmt, type Recipe, type Step } from "./recipe.ts";
 
 export const limit = 128 * 1024;
@@ -104,6 +105,10 @@ export function readRecipe(text: string): Result {
       (typeof i.amount !== "number" || i.max < i.amount)
     )
       errors.push(name + " · Check the ingredient range.");
+    if (i.displayUnit && !available(i).includes(i.displayUnit))
+      errors.push(
+        name + " · Choose an available display unit or remove displayUnit.",
+      );
     if (!entries.length)
       warnings.push(name + " has no step. Check where it belongs.");
     if (

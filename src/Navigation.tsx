@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { api, message, type Session, type Document } from "./notebook";
-import { beforeLogin, type Recovery } from "./recovery";
+import { beforeLogin, loginHref, type Recovery } from "./recovery";
+import { useTitle } from "./title";
 import { Editor } from "./Editor";
 import { ImportRecipe } from "./ImportRecipe";
 export function Brand() {
@@ -21,11 +22,25 @@ export function Brand() {
     </Link>
   );
 }
-export function loginHref(session: Session) {
-  return session.login
-    ? "/auth/login?returnTo=" +
-        encodeURIComponent(location.pathname + location.search)
-    : "https://mise.northstarsoftware.com";
+export function Sheet({ children }: { children: ReactNode }) {
+  useTitle();
+  return <div className="sheet">{children}</div>;
+}
+// Copies of Mise without an identity provider have nowhere to sign in.
+export function SignIn({
+  session,
+  children,
+}: {
+  session: Session;
+  children?: ReactNode;
+}) {
+  return session.login ? (
+    <a className="primary" href={loginHref()}>
+      Sign in
+    </a>
+  ) : (
+    <p>{children ?? "Accounts are not set up on this copy of Mise."}</p>
+  );
 }
 export function Profile({ session }: { session: Session }) {
   const [open, set] = useState(false);
@@ -93,10 +108,12 @@ export function Profile({ session }: { session: Session }) {
             </button>
           </form>
         ) : (
-          <a href={loginHref(session)} onClick={beforeLogin}>
-            <LogIn />
-            {session.login ? "Sign in" : "Open main site"}
-          </a>
+          session.login && (
+            <a href={loginHref()} onClick={beforeLogin}>
+              <LogIn />
+              Sign in
+            </a>
+          )
         )}
       </div>
     </div>
@@ -113,6 +130,7 @@ export function WritingPage({
   back: string;
   children: ReactNode;
 }) {
+  useTitle(title);
   return (
     <main>
       <header className="row">
@@ -186,9 +204,7 @@ export function MyProfile({
           </div>
         </form>
       ) : (
-        <a className="primary" href={loginHref(session)}>
-          Sign in
-        </a>
+        <SignIn session={session} />
       )}
     </WritingPage>
   );

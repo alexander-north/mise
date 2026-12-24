@@ -1,18 +1,29 @@
 import { available, equivalent, chart } from "./units";
 import { Fold, AutoHeight } from "./Motion";
-import { useRef, useState } from "react";
-import { ChevronDown, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { readRecipe } from "./import";
 import { display, type Recipe, type Ingredient, type Step } from "./recipe";
 import { recipePath } from "./paths";
+import { AmountInput } from "./AmountInput";
+import { amountProblem, editText, parseAmount } from "./amounts";
 import {
+  moveIngredient,
+  nextUse,
+  removeIngredient,
+  splitNote,
+} from "./arrange";
+import { Conflict, Problem } from "./Problem";
+import { useTitle } from "./title";
+import {
+  useOlderWork,
   useRecovery,
   clearRecovery,
   forgetPreview,
   type Recovery,
 } from "./recovery";
-import { message, saveDraft, type Draft, type Session } from "./notebook";
+import { conflicted, saveDraft, type Draft, type Session } from "./notebook";
 
 type Use = Step["uses"][number];
 type Quantity = Pick<Use, "amount" | "max">;
@@ -114,28 +125,30 @@ function NumberField({
   value,
   label,
   set,
+  unit,
   minimum = 0.000001,
 }: {
   minimum?: number;
   value: number;
   label: string;
+  unit?: string;
   set: (v: number) => void;
 }) {
-  const [raw, write] = useState(String(value || ""));
+  const plain = value ? editText(value, unit) : "";
+  const [raw, write] = useState(plain);
+  // Unreadable text is stored as 0, which can never be saved.
+  const text = (parseAmount(raw) ?? 0) === value ? raw : plain;
   return (
     <label>
       {label}
-      <input
-        required
-        type="number"
-        inputMode="decimal"
-        min={Math.max(minimum, 0.000001)}
-        max="1000000"
-        step="any"
-        value={Number(raw) === value ? raw : String(value || "")}
-        onChange={(e) => {
-          write(e.target.value);
-          set(Number(e.target.value));
+      <AmountInput
+        aria-label={label}
+        text={text}
+        unit={unit}
+        problem={amountProblem(text, Math.max(minimum, 0.000001))}
+        set={(text) => {
+          write(text);
+          set(parseAmount(text) ?? 0);
         }}
       />
     </label>
@@ -207,12 +220,14 @@ function AmountFields({
         <div className="field-grid">
           <NumberField
             label={(range ? "Minimum" : "Amount") + suffix}
+            unit={unit}
             value={amount}
             set={(amount) => set({ amount, max })}
           />
           {range && (
             <NumberField
               label={"Maximum" + suffix}
+              unit={unit}
               minimum={amount}
               value={max}
               set={(max) => set({ amount, max })}
@@ -224,16 +239,69 @@ function AmountFields({
   );
 }
 function Row({
+  id,
   start,
   children,
 }: {
+  id: string;
   start: boolean;
   children: React.ReactNode;
 }) {
   const [initial] = useState(start);
-  return <details open={initial}>{children}</details>;
+  return (
+    <details open={initial} data-row={id}>
+      {children}
+    </details>
+  );
+}
+const written = (text: string) => (text.trim() ? text : undefined);
+function RowActions({
+  name,
+  kind,
+  first,
+  last,
+  move,
+  remove,
+}: {
+  name: string;
+  kind: "ingredient" | "step";
+  first: boolean;
+  last: boolean;
+  move: (by: 1 | -1) => void;
+  remove?: () => void;
+}) {
+  return (
+    <div className="row-actions">
+      {remove && (
+        <button type="button" className="remove" onClick={remove}>
+          <Trash2 />
+          Remove {kind}
+        </button>
+      )}
+      <button
+        type="button"
+        data-move="-1"
+        aria-label={"Move " + name + " up"}
+        disabled={first}
+        onClick={() => move(-1)}
+      >
+        <ArrowUp />
+      </button>
+      <button
+        type="button"
+        data-move="1"
+        aria-label={"Move " + name + " down"}
+        disabled={last}
+        onClick={() => move(1)}
+      >
+        <ArrowDown />
+      </button>
+    </div>
+  );
 }
 function StepEditor({
+  id,
+  move,
   s,
   n,
   ingredients,
@@ -241,6 +309,8 @@ function StepEditor({
   patch,
   remove,
 }: {
+  id: string;
+  move: (by: 1 | -1) => void;
   s: Step;
   n: number;
   ingredients: Ingredient[];
@@ -273,7 +343,7 @@ function StepEditor({
     return i && u ? display(i, 1, u) : token;
   });
   return (
-    <Row start={!s.title}>
+    <Row id={id} start={!s.title}>
       <summary>
         <span className="step-number">{String(n + 1).padStart(2, "0")}</span>
         <span className="step-overview">
@@ -304,59 +374,65 @@ function StepEditor({
       <Fold>
         {s.uses.map((u, k) => {
           const i = ingredients.find((i) => i.id === u.ingredient)!;
+          const note = splitNote(i, steps, s);
           return (
-            <details className="step-use" key={i.id}>
-              <summary>
-                <span>{i.name}</span>
-                <span className="edit-quantity">
-                  {u.amount ? display(i, 1, u) : "Set amount"}
-                </span>
-                <ChevronDown />
-              </summary>
-              <AmountFields
-                step
-                canFinish={
-                  steps
-                    .slice(0, n)
-                    .some((step) =>
-                      step.uses.some((a) => a.ingredient === i.id),
-                    ) &&
-                  !steps
-                    .slice(n + 1)
-                    .some((step) =>
-                      step.uses.some((a) => a.ingredient === i.id),
-                    )
-                }
-                value={u}
-                unit={i.unit}
-                set={(q) =>
-                  patch({
-                    uses: s.uses.map((a, j) => (j === k ? { ...a, ...q } : a)),
-                  })
-                }
-              />
-              <div className="row">
-                <button
-                  type="button"
-                  className="insert"
-                  onClick={() => insert(i.id)}
-                >
-                  Insert amount in instructions
-                </button>
-                <button
-                  type="button"
-                  aria-label={"Remove " + i.name + " from step"}
-                  onClick={() =>
+            <div key={i.id}>
+              <details className="step-use">
+                <summary>
+                  <span>{i.name}</span>
+                  <span className="edit-quantity">
+                    {u.amount ? display(i, 1, u) : "Set amount"}
+                  </span>
+                  <ChevronDown />
+                </summary>
+                <AmountFields
+                  step
+                  canFinish={
+                    steps
+                      .slice(0, n)
+                      .some((step) =>
+                        step.uses.some((a) => a.ingredient === i.id),
+                      ) &&
+                    !steps
+                      .slice(n + 1)
+                      .some((step) =>
+                        step.uses.some((a) => a.ingredient === i.id),
+                      )
+                  }
+                  value={u}
+                  unit={i.unit}
+                  set={(q) =>
                     patch({
-                      uses: s.uses.filter((_, j) => j !== k),
-                      text: s.text.replaceAll("{" + i.id + "}", ""),
+                      uses: s.uses.map((a, j) =>
+                        j === k ? { ...a, ...q } : a,
+                      ),
                     })
                   }
-                >
-                  <Trash2 />
-                </button>
-              </div>
-            </details>
+                />
+                <div className="row">
+                  <button
+                    type="button"
+                    className="insert"
+                    onClick={() => insert(i.id)}
+                  >
+                    Insert amount in instructions
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={"Remove " + i.name + " from step"}
+                    onClick={() =>
+                      patch({
+                        uses: s.uses.filter((_, j) => j !== k),
+                        text: s.text.replaceAll("{" + i.id + "}", ""),
+                      })
+                    }
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              </details>
+              {note && <p className="fine">{note}</p>}
+            </div>
           );
         })}
       </Fold>
@@ -367,10 +443,7 @@ function StepEditor({
           const i = ingredients.find((i) => i.id === e.target.value);
           if (i)
             patch({
-              uses: [
-                ...s.uses,
-                { ingredient: i.id, amount: i.amount, max: i.max },
-              ],
+              uses: [...s.uses, nextUse(i, steps)],
             });
         }}
       >
@@ -385,10 +458,14 @@ function StepEditor({
             </option>
           ))}
       </select>
-      <button type="button" className="remove" onClick={remove}>
-        <Trash2 />
-        Remove step
-      </button>
+      <RowActions
+        kind="step"
+        name={s.title || "step " + (n + 1)}
+        first={!n}
+        last={n === steps.length - 1}
+        move={move}
+        remove={remove}
+      />
     </Row>
   );
 }
@@ -417,14 +494,129 @@ export function Editor({
       ? "/draft/" + draft.id + "/edit/" + draft.revision
       : location.pathname,
   );
-  const { value: recipe, set } = work;
+  const older = useOlderWork<Recipe>(
+    session,
+    draft && !back.startsWith("/preview/")
+      ? "/draft/" + draft.id + "/edit"
+      : undefined,
+    draft?.revision,
+  );
+  const recipe = work.value;
+  useTitle(source ? "Edit " + recipe.title : "New recipe");
   const [errors, report] = useState<string[]>([]);
+  const [failure, fail] = useState<unknown>();
+  const [round, restart] = useState(0);
+  const [removed, setRemoved] = useState<{
+    kind: "ingredient" | "step";
+    name: string;
+    recipe: Recipe;
+    keys: string[];
+  }>();
+  // Where to put the cursor once the next change is on screen.
+  const target = useRef<string[]>([]);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const wanted = target.current;
+    target.current = [];
+    for (const selector of wanted) {
+      const el = form.current!.querySelector<HTMLElement>(selector);
+      if (!el || el.matches(":disabled")) continue;
+      el.focus();
+      break;
+    }
+  });
+  function set(recipe: Recipe) {
+    setRemoved(undefined);
+    work.set(recipe);
+  }
+  function replace(next: Recipe) {
+    report([]);
+    fail(undefined);
+    setRemoved(undefined);
+    updateKeys(next.steps.map(() => crypto.randomUUID()));
+    restart(round + 1);
+  }
+  const row = (id: string) => '[data-row="' + id + '"] ';
+  const follow = (id: string, by: number) =>
+    (target.current = [by, -by].map(
+      (way) => row(id) + '[data-move="' + way + '"]',
+    ));
   const [busy, wait] = useState(false);
   const [next, increment] = useState(2);
-  const [keys, updateKeys] = useState(() =>
+  const [keys, updateKeys] = useState<string[]>(() =>
     recipe.steps.map(() => crypto.randomUUID()),
   );
   const errorBox = useRef<HTMLDivElement>(null);
+  function addIngredient() {
+    let n = next;
+    while (recipe.ingredients.some((i) => i.id === "i" + n)) n++;
+    change((r) => r.ingredients.push(blankIngredient("i" + n)));
+    increment(n + 1);
+    target.current = [row("i" + n) + "input"];
+  }
+  // Enter walks through the form. Only the Save button saves.
+  function enter(e: React.KeyboardEvent) {
+    const field = e.target as HTMLElement;
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    if (field.matches(".intro h1 textarea")) {
+      e.preventDefault();
+      field
+        .closest(".intro")!
+        .querySelector<HTMLElement>("h1 + textarea")!
+        .focus();
+    }
+    if (!field.matches("input")) return;
+    e.preventDefault();
+    const box = field.closest<HTMLElement>("[data-row]");
+    if (!box) return;
+    const fields = [
+      ...box.querySelectorAll<HTMLElement>(
+        "input:not([type=checkbox]),textarea",
+      ),
+    ].filter((el) => !el.closest(".step-use"));
+    const n = recipe.ingredients.findIndex((i) => i.id === box.dataset.row);
+    // Name, amount, then the next ingredient. The rest is optional.
+    const after = fields[fields.indexOf(field) + 1];
+    if (n < 0 || (field === fields[0] && after?.closest(".field-grid"))) {
+      after?.focus();
+      return;
+    }
+    const following = recipe.ingredients[n + 1];
+    if (!following) {
+      if (recipe.ingredients[n].name.trim()) addIngredient();
+      return;
+    }
+    const name = form.current!.querySelector<HTMLElement>(
+      row(following.id) + "input",
+    )!;
+    name.closest("details")!.open = true;
+    name.focus();
+  }
+  function done(saved: Draft, title: string, warning: string) {
+    clearRecovery(session, work.recovery);
+    clearRecovery(session, origin);
+    forgetPreview(session, back);
+    navigate(recipePath("draft", saved.id, title), {
+      replace: true,
+      state: { warning },
+    });
+  }
+  const undo = (kind: "ingredient" | "step") =>
+    removed?.kind === kind && (
+      <p className="notice undo" role="status">
+        Removed {removed.name}.
+        <button
+          type="button"
+          onClick={() => {
+            work.set(removed.recipe);
+            updateKeys(removed.keys);
+            setRemoved(undefined);
+          }}
+        >
+          Undo
+        </button>
+      </p>
+    );
   function change(fn: (r: Recipe) => void) {
     const copy = structuredClone(recipe);
     fn(copy);
@@ -432,7 +624,8 @@ export function Editor({
   }
   async function submit() {
     if (busy) return;
-    const result = readRecipe(JSON.stringify(recipe));
+    fail(undefined);
+    const result = readRecipe(JSON.stringify(recipe), false);
     if (!result.ok) {
       report(result.errors);
       errorBox.current?.focus();
@@ -442,25 +635,22 @@ export function Editor({
       apply(result.recipe, result.warnings, work.recovery ?? origin);
       return;
     }
+    report([]);
     wait(true);
     try {
       const { saved, warning } = await saveDraft(result.recipe, draft, units);
-      clearRecovery(session, work.recovery);
-      clearRecovery(session, origin);
-      forgetPreview(session, back);
-      navigate(recipePath("draft", saved.id, result.recipe.title), {
-        replace: true,
-        state: { warning },
-      });
+      done(saved, result.recipe.title, warning);
     } catch (e) {
       wait(false);
-      report([message(e)]);
+      fail(e);
       errorBox.current?.focus();
     }
   }
   return (
     <form
       className="editor"
+      ref={form}
+      onKeyDown={enter}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -474,7 +664,7 @@ export function Editor({
         }
       }}
     >
-      <fieldset disabled={busy}>
+      <fieldset key={round} disabled={busy}>
         <AutoHeight>
           <div className="intro">
             <h1>
@@ -554,9 +744,10 @@ export function Editor({
             </div>
           </div>
         </AutoHeight>
-        {work.notice(() => {
-          report([]);
-          updateKeys((source ?? empty()).steps.map(() => crypto.randomUUID()));
+        {work.notice(() => replace(source ?? empty()))}
+        {older((recipe) => {
+          work.set(recipe);
+          replace(recipe);
         })}
         {draft?.slug && (
           <p className="fine">
@@ -567,11 +758,22 @@ export function Editor({
           ref={errorBox}
           tabIndex={-1}
           role="alert"
-          className={errors.length ? "error" : ""}
+          className={errors.length || failure ? "error" : ""}
         >
           {errors.map((error, i) => (
             <p key={i}>{error}</p>
           ))}
+          {draft && conflicted(failure) ? (
+            <Conflict
+              recipe={recipe}
+              draft={draft}
+              session={session}
+              units={units}
+              saved={(saved, warning) => done(saved, recipe.title, warning)}
+            />
+          ) : (
+            !!failure && <Problem error={failure} />
+          )}
         </div>
         <div className="spread">
           <section>
@@ -606,7 +808,7 @@ export function Editor({
                   });
                 }
                 return (
-                  <Row key={i.id} start={!i.name}>
+                  <Row key={i.id} id={i.id} start={!i.name}>
                     <summary>
                       <span>{i.name || "New ingredient"}</span>
                       <span className="edit-quantity">
@@ -690,39 +892,76 @@ export function Editor({
                         placeholder="e.g. finely chopped"
                         value={i.note ?? ""}
                         onChange={(e) =>
-                          patch({ note: e.target.value || undefined })
+                          patch({ note: written(e.target.value) })
                         }
                       />
                     </label>
-                    {linked ? (
+                    <label>
+                      Section heading
+                      <input
+                        maxLength={160}
+                        placeholder="e.g. For the sauce"
+                        value={i.group ?? ""}
+                        onChange={(e) =>
+                          patch({ group: written(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label className="check-field">
+                      <input
+                        type="checkbox"
+                        checked={!!i.optional}
+                        onChange={(e) =>
+                          patch({ optional: e.target.checked || undefined })
+                        }
+                      />
+                      Optional ingredient
+                    </label>
+                    {linked && (
                       <p className="fine">
                         Remove this ingredient from its steps to delete it.
                       </p>
-                    ) : (
-                      <button
-                        type="button"
-                        className="remove"
-                        onClick={() =>
-                          change((r) => r.ingredients.splice(n, 1))
-                        }
-                      >
-                        <Trash2 />
-                        Remove ingredient
-                      </button>
                     )}
+                    <RowActions
+                      kind="ingredient"
+                      name={i.name || "new ingredient"}
+                      first={!n}
+                      last={n === recipe.ingredients.length - 1}
+                      move={(by) => {
+                        change((r) => {
+                          r.ingredients = moveIngredient(r.ingredients, n, by);
+                        });
+                        follow(i.id, by);
+                      }}
+                      remove={
+                        linked
+                          ? undefined
+                          : () => {
+                              change((r) => {
+                                r.ingredients = removeIngredient(
+                                  r.ingredients,
+                                  n,
+                                );
+                              });
+                              setRemoved({
+                                kind: "ingredient",
+                                name: i.name || "new ingredient",
+                                recipe,
+                                keys,
+                              });
+                              target.current = [".undo button"];
+                            }
+                      }
+                    />
                   </Row>
                 );
               })}
             </Fold>
+            {undo("ingredient")}
             <button
               className="outline wide"
               type="button"
-              onClick={() => {
-                let n = next;
-                while (recipe.ingredients.some((i) => i.id === "i" + n)) n++;
-                change((r) => r.ingredients.push(blankIngredient("i" + n)));
-                increment(n + 1);
-              }}
+              onClick={addIngredient}
             >
               <Plus />
               Add ingredient
@@ -746,19 +985,42 @@ export function Editor({
                   patch={(fields) =>
                     change((r) => Object.assign(r.steps[n], fields))
                   }
+                  id={keys[n]}
+                  move={(by) => {
+                    const swap = <T,>(list: T[]) => {
+                      const next = [...list];
+                      [next[n], next[n + by]] = [next[n + by], next[n]];
+                      return next;
+                    };
+                    change((r) => {
+                      r.steps = swap(r.steps);
+                    });
+                    updateKeys(swap(keys));
+                    follow(keys[n], by);
+                  }}
                   remove={() => {
                     change((r) => r.steps.splice(n, 1));
                     updateKeys(keys.filter((_, j) => j !== n));
+                    setRemoved({
+                      kind: "step",
+                      name: s.title || "step " + (n + 1),
+                      recipe,
+                      keys,
+                    });
+                    target.current = [".undo button"];
                   }}
                 />
               ))}
             </Fold>
+            {undo("step")}
             <button
               className="outline wide"
               type="button"
               onClick={() => {
+                const key = crypto.randomUUID();
                 change((r) => r.steps.push(blankStep()));
-                updateKeys([...keys, crypto.randomUUID()]);
+                updateKeys([...keys, key]);
+                target.current = [row(key) + "input"];
               }}
             >
               <Plus />

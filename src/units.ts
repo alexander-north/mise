@@ -55,16 +55,53 @@ export function conversion(i: Ingredient, target?: string) {
     estimated: from !== to,
   };
 }
+// Largest unit first. Each applies from the given amount upwards.
+const ladders = {
+  metric: {
+    mass: [
+      ["kg", 1000],
+      ["g", 0],
+    ],
+    volume: [
+      ["L", 1000],
+      ["mL", 0],
+    ],
+  },
+  customary: {
+    mass: [
+      ["lb", mass.lb],
+      ["oz", 0],
+    ],
+    volume: [
+      ["US cup", cup / 4],
+      ["US tbsp", cup / 16],
+      ["US tsp", 0],
+    ],
+  },
+} as const;
+const metric = ["g", "kg", "mL", "L"];
 export function preset(
   ingredients: Ingredient[],
   system: "metric" | "customary",
+  scale = 1,
 ) {
   const units: Units = Object.create(null);
   for (const i of ingredients) {
     if (!available(i).length) continue;
-    const byMass = factors(conversion(i).unit) === mass;
-    units[i.id] =
-      system === "metric" ? (byMass ? "g" : "mL") : byMass ? "oz" : "US fl oz";
+    const { unit, multiple } = conversion(i);
+    if (metric.includes(unit) === (system === "metric")) {
+      units[i.id] = unit;
+      continue;
+    }
+    const table = factors(unit)!;
+    const size =
+      Number(i.amount) *
+      multiple *
+      table[unit] *
+      (i.scaling === "fixed" ? 1 : scale);
+    const ladder = ladders[system][table === mass ? "mass" : "volume"];
+    // Rounding must not push exactly 1 lb or 1/4 cup down a unit.
+    units[i.id] = ladder.find(([, from]) => size >= from * 0.999)![0];
   }
   return units;
 }

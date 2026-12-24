@@ -1,7 +1,9 @@
 import { Fold } from "./Motion";
 import { conversion, type Units } from "./units";
 import { useState } from "react";
-import { fmt, yieldText, type Recipe } from "./recipe";
+import { yieldText, type Recipe } from "./recipe";
+import { amountProblem, editText, fmt, parseAmount } from "./amounts";
+import { AmountInput } from "./AmountInput";
 export const batchOnly = (r: Recipe) =>
   r.yield.amount === 1 && !r.yield.max && /\bbatch$/i.test(r.yield.unit);
 export function WholeOptions({
@@ -69,8 +71,10 @@ export function Adjust({
   }
   const base = amountOf(id);
   const unit = ing ? conversion(ing, units[ing.id]).unit : "";
-  const [value, set] = useState(fmt(base * scale));
-  const ratio = value === fmt(base * scale) ? scale : Number(value) / base;
+  const text = (n: number, unit: string) => editText(n, unit, fmt(n));
+  const shown = text(base * scale, unit);
+  const [value, set] = useState(shown);
+  const ratio = value === shown ? scale : (parseAmount(value) ?? NaN) / base;
   const valid = ratio >= 0.001 && ratio <= 100;
   return (
     <form
@@ -84,8 +88,14 @@ export function Adjust({
         <select
           value={id}
           onChange={(e) => {
+            const i = choices.find((i) => i.id === e.target.value);
             pick(e.target.value);
-            set(fmt(amountOf(e.target.value) * scale));
+            set(
+              text(
+                amountOf(e.target.value) * scale,
+                i ? conversion(i, units[i.id]).unit : "",
+              ),
+            );
           }}
         >
           <option value="">Batch multiplier</option>
@@ -106,13 +116,11 @@ export function Adjust({
             ? "Amount on hand"
             : "Multiplier"}{" "}
         {unit ? "(" + unit + ")" : ""}
-        <input
-          required
-          type="number"
-          step="any"
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => set(e.target.value)}
+        <AmountInput
+          text={value}
+          set={set}
+          unit={unit}
+          problem={amountProblem(value, 0, Infinity)}
         />
       </label>
       <p role="status">

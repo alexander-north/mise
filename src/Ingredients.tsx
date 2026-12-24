@@ -4,12 +4,13 @@ import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import {
   display,
-  fmt,
   yieldText,
   type Recipe,
   type Ingredient,
   type Step,
 } from "./recipe";
+import { amountProblem, editText, fmt, parseAmount } from "./amounts";
+import { AmountInput } from "./AmountInput";
 import { equivalent, chart, available, conversion, type Units } from "./units";
 
 export type Choices = {
@@ -96,9 +97,11 @@ function Controls({
 }) {
   const { unit, multiple } = conversion(i, prefs.units[i.id]);
   const base = Number(i.amount) * multiple;
-  const [value, set] = useState(fmt(base * prefs.scale));
+  const now = base * prefs.scale;
+  const shown = editText(now, unit, fmt(now));
+  const [value, set] = useState(shown);
   const ratio =
-    value === fmt(base * prefs.scale) ? prefs.scale : Number(value) / base;
+    value === shown ? prefs.scale : (parseAmount(value) ?? NaN) / base;
   const valid = ratio >= 0.001 && ratio <= 100;
   const scalable =
     resize && typeof i.amount === "number" && i.scaling !== "fixed";
@@ -128,17 +131,13 @@ function Controls({
           <label>
             Quantity {unit && "(" + unit + ")"}
             {i.max ? " · lower end" : ""}
-            <input
+            <AmountInput
               aria-label={"Quantity for " + i.name}
-              type="number"
-              inputMode="decimal"
-              step="any"
-              value={value}
-              min={base * 0.001}
-              max={base * 100}
-              required
+              text={value}
+              set={set}
+              unit={unit}
+              problem={amountProblem(value, 0, Infinity)}
               onFocus={(e) => e.target.select()}
-              onChange={(e) => set(e.target.value)}
             />
           </label>
           <button className="primary" disabled={!valid}>

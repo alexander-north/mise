@@ -186,6 +186,7 @@ small {
   font-weight: 400;
   font-size: 1.65rem;
   color: var(--red);
+  white-space: nowrap;
 }
 h4 {
   font-size: 1.48rem;
@@ -309,7 +310,7 @@ footer {
     margin-top: 38px;
   }
   .step {
-    grid-template-columns: 29px 1fr;
+    grid-template-columns: 34px 1fr;
   }
   footer,
   footer button {
@@ -457,6 +458,39 @@ textarea {
 }
 .separate {
   display: block;
+}
+.field-error {
+  color: #a13029;
+  margin-top: 6px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+input[aria-invalid="true"] {
+  border-color: #a13029;
+}
+.choices,
+.confirm-discard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.notice .choices,
+.conflict .choices {
+  margin-top: 10px;
+}
+.confirm-discard {
+  margin-top: 6px;
+}
+.confirm-discard button {
+  border: 1px solid #c8cbbf;
+}
+.confirm-discard .danger-text {
+  color: #a13029;
+}
+.error a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 @media (max-width: 520px) {
   nav,

@@ -111,6 +111,10 @@ try {
   });
   const click = (name) =>
     p.getByRole("button", { name, exact: true }).first().click();
+  const discard = async () => {
+    await click("Discard changes");
+    await click("Yes, discard");
+  };
   const fill = (name, value) => p.getByLabel(name, { exact: true }).fill(value);
   const width = async () =>
     assert.equal(
@@ -142,13 +146,13 @@ try {
   await p.locator(".profile-panel").waitFor({ state: "hidden" });
   assert.equal(user, "newcomer");
   assert.equal(await title(), "Guest recipe");
-  await click("Discard changes");
+  await discard();
   await p.reload();
   assert.equal(await title(), "");
   user = "author";
   await p.reload();
   assert.equal(await title(), "Unsaved recipe");
-  await click("Discard changes");
+  await discard();
   await p.evaluate(() => {
     Storage.prototype.setItem = () => {
       throw new DOMException("Storage blocked");
@@ -162,11 +166,10 @@ try {
   await p.locator(".brand").click();
   await p.getByRole("link", { name: "New recipe" }).click();
   assert.equal(await title(), "Tab only");
-  await click("Discard changes");
+  await discard();
   await p.goto(origin + "/import");
-  await click("Scan with OpenAI");
-  await p.getByText(/Hosted imports are off/).waitFor();
-  await click("Paste recipe JSON");
+  await p.getByLabel("Recipe JSON").waitFor();
+  assert.equal(await p.getByText("Scan with OpenAI").count(), 0);
   await fill("Recipe JSON", '{"partial":');
   await p.reload();
   assert.equal(await imported(), '{"partial":');
@@ -174,7 +177,7 @@ try {
   await click("Account");
   await p.getByRole("link", { name: "Import" }).click();
   assert.equal(await imported(), '{"partial":');
-  await click("Discard changes");
+  await discard();
   await p.reload();
   assert.equal(await imported(), "");
   user = "";
@@ -289,7 +292,9 @@ try {
   await p.locator(".step-use summary").click();
   await click("Add step");
   await p.getByLabel("Add ingredient to step").last().selectOption("i1");
+  await p.getByText(/All 2 is already used/).waitFor();
   await p.locator(".step-use summary").last().click();
+  await p.locator(".step-use input").last().fill("2");
   await p.getByLabel("Step title").last().fill("Finish");
   await p.getByLabel("Instructions").last().fill("Use the rest.");
   await click("Save");
@@ -479,6 +484,7 @@ try {
     assert.deepEqual(await text(".complete"), completed.map(String));
     assert.equal(await p.locator(".jump svg").count(), 0);
   };
+  await p.locator(".jump").waitFor();
   await track(1, 1, []);
   await click("Go to step 5");
   await track(1, 5, []);
@@ -524,6 +530,11 @@ try {
   assert.match(await p.locator(".cook h1").innerText(), /Brown the tofu/);
   await p.evaluate(() => localStorage.clear());
   await p.reload();
+  // A reload keeps the step and batch. Back returns to the recipe.
+  assert.match(await p.locator(".cook h1").innerText(), /Brown the tofu/);
+  await p.goBack();
+  await p.locator(".cook").waitFor({ state: "detached" });
+  assert.equal(p.url(), origin + "/r/a791ff5f-caramelized-pad-thai");
   await p
     .locator(".ingredient")
     .filter({ hasText: "Neutral oil" })
@@ -611,6 +622,191 @@ try {
   await p.goto(origin + publishedUnits);
   await p.getByText("Recipe or page not found.").waitFor();
   console.log("Private-only delete, cancel and confirmed removal passed");
+  // Fractions, keyboard entry, splits, order and undo.
+  user = "writer";
+  await p.goto(origin + "/new");
+  await fill("Recipe title", "Fraction bread");
+  const list = p.locator(".editor section").first();
+  const method = p.locator(".editor section").last();
+  await list.getByLabel("Ingredient name").fill("Milk");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("half");
+  await list.getByText(/Enter a number such as/).waitFor();
+  await click("Save");
+  assert.match(p.url(), /\/new$/);
+  await fill("Amount", "");
+  await p.keyboard.type("1/2");
+  assert.equal(await p.evaluate(() => document.activeElement.value), "1/2");
+  await list
+    .getByRole("combobox", { name: "Unit", exact: true })
+    .selectOption("US cup");
+  await list.getByLabel("Amount", { exact: true }).focus();
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("Oil");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("3");
+  await list.getByLabel("Section heading").last().fill("For the pan");
+  await list.getByLabel("Optional ingredient").last().check();
+  await fill("Step title", "Mix");
+  await fill("Instructions", "Mix it.");
+  await method.getByLabel("Add ingredient to step").selectOption("i1");
+  await method.getByLabel("Add ingredient to step").selectOption("i2");
+  await click("Add step");
+  await p.keyboard.type("Fry");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("Fry it.");
+  await method.getByLabel("Add ingredient to step").last().selectOption("i2");
+  await method.getByText(/All 3 is already used in other steps/).waitFor();
+  await method.locator(".step-use summary").last().click();
+  await method.getByRole("button", { name: "Remove Oil from step" }).click();
+  await click("Move Fry up");
+  assert.deepEqual(
+    await method
+      .getByLabel("Step title")
+      .evaluateAll((all) => all.map((el) => el.value)),
+    ["Fry", "Mix"],
+  );
+  await click("Move Fry down");
+  await method
+    .getByRole("button", { name: "Remove step", exact: true })
+    .last()
+    .click();
+  await click("Undo");
+  assert.equal(
+    await method.getByLabel("Step title").last().inputValue(),
+    "Fry",
+  );
+  await width();
+  await click("Save");
+  await p.waitForURL("**/draft/*");
+  assert.match(await p.locator(".step").first().innerText(), /½ US cup/);
+  assert.match(await p.locator(".list").innerText(), /Oil \(optional\)/);
+  assert.match(await p.title(), /^Fraction bread · Mise$/);
+  const bread = p.url();
+  const breadId = bread.match(/draft\/([a-z0-9]{9})/)[1];
+  assert.equal(
+    JSON.parse(
+      db.prepare("SELECT draft FROM recipes WHERE id=?").get(breadId).draft,
+    ).ingredients[0].amount,
+    0.5,
+  );
+  console.log("Fraction entry, keyboard writing, order and undo passed");
+
+  // Someone else saves first. Nothing is overwritten and nothing is lost.
+  const elsewhere = (title) =>
+    db
+      .prepare(
+        "UPDATE recipes SET revision=revision+1,draft=json_set(draft,'$.title',?) WHERE id=?",
+      )
+      .run(title, breadId);
+  const stored = () =>
+    db
+      .prepare(
+        "SELECT revision,json_extract(draft,'$.title') AS title FROM recipes WHERE id=?",
+      )
+      .get(breadId);
+  await click("Edit");
+  await fill("Description", "Long edits");
+  elsewhere("Changed elsewhere");
+  await click("Save");
+  await p.getByText(/changed or deleted elsewhere/).waitFor();
+  assert.equal(stored().title, "Changed elsewhere");
+  await click("Open latest version");
+  await p.getByText(/This recipe changed after/).waitFor();
+  assert.equal(await title(), "Changed elsewhere");
+  await click("Restore my edits");
+  assert.equal(await title(), "Fraction bread");
+  assert.equal(await p.getByLabel("Description").inputValue(), "Long edits");
+  assert.equal(stored().title, "Changed elsewhere");
+  await click("Save");
+  await p.locator(".step").first().waitFor();
+  assert.deepEqual({ ...stored() }, { revision: 3, title: "Fraction bread" });
+  await click("Edit");
+  await fill("Description", "Second edits");
+  elsewhere("Changed again");
+  await click("Save");
+  await click("Save mine as a new recipe");
+  await p.waitForURL((url) => !url.pathname.includes(breadId));
+  await p.locator(".intro").getByText("Second edits").waitFor();
+  assert.equal(stored().title, "Changed again");
+  // An ended session offers a way back in with the edits kept.
+  await click("Edit");
+  await fill("Description", "Late edits");
+  user = "";
+  await click("Save");
+  await p.getByRole("link", { name: "Sign in again" }).waitFor();
+  user = "writer";
+  await p.reload();
+  assert.equal(await p.getByLabel("Description").inputValue(), "Late edits");
+  await p.route("**/api/drafts/*", (route) => route.abort(), { times: 1 });
+  await click("Save");
+  await p.getByText(/Can’t reach Mise/).waitFor();
+  await discard();
+  console.log("Save conflicts, ended sessions and offline saves passed");
+
+  // Search, hearted recipes and paging.
+  const seed = JSON.parse(readFileSync("src/example.json", "utf8"));
+  for (let i = 0; i < 55; i++) {
+    const id = "seed" + String(i).padStart(5, "0");
+    const doc = JSON.stringify({ ...seed, title: "Seeded dish " + i });
+    db.prepare("INSERT INTO recipes(id,owner_id,draft) VALUES(?,?,?)").run(
+      id,
+      "seeder",
+      doc,
+    );
+    db.prepare(
+      "INSERT INTO publications(slug,recipe_id,document,revision) VALUES(?,?,?,1)",
+    ).run("pub" + id.slice(-6), id, doc);
+  }
+  await p.goto(origin + "/?view=public");
+  await click("Show more");
+  await p.waitForFunction(
+    () => document.querySelectorAll(".recipe-card").length > 51,
+  );
+  await click("Account");
+  await p.getByRole("link", { name: "My recipes" }).click();
+  await p.getByRole("heading", { name: "Changed again" }).waitFor();
+  assert.equal(await p.locator(".recipe-card").count(), 2);
+  await fill("Search recipes", "AGAIN");
+  await p.waitForFunction(
+    () => document.querySelectorAll(".recipe-card").length === 1,
+  );
+  await click("Public recipes");
+  await p.getByRole("heading", { name: "Seeded dish 9" }).waitFor();
+  await fill("Search recipes", "dish 42");
+  await p.getByRole("heading", { name: "Seeded dish 42" }).waitFor();
+  await p.waitForFunction(
+    () => document.querySelectorAll(".recipe-card").length === 1,
+  );
+  await width();
+  await p.getByRole("link", { name: "Seeded dish 42" }).click();
+  await click("Give heart");
+  await p.locator(".heart[aria-pressed=true]").waitFor();
+  await p.goBack();
+  await p.getByRole("heading", { name: "Seeded dish 42" }).waitFor();
+  assert.equal(await p.getByLabel("Search recipes").inputValue(), "dish 42");
+  await fill("Search recipes", "nothing like this");
+  await p.getByRole("heading", { name: "No matches" }).waitFor();
+  await click("Clear search");
+  await p.getByRole("button", { name: "Show more" }).waitFor();
+  await click("Hearted");
+  await p.getByRole("heading", { name: "Seeded dish 42" }).waitFor();
+  await p.waitForFunction(
+    () => document.querySelectorAll(".recipe-card").length === 1,
+  );
+  await width();
+  user = "";
+  await p.goto(origin + "/?view=public");
+  await p.locator(".recipe-card").first().waitFor();
+  assert.equal(await p.getByRole("button", { name: "Hearted" }).count(), 0);
+  // A failed session check must not pass for being signed out.
+  await p.route("**/api/session", (route) => route.abort(), { times: 1 });
+  await p.reload();
+  await click("Try again");
+  await p.locator(".recipe-card").first().waitFor();
+  assert.doesNotMatch(await p.locator("body").innerText(), /North Star/);
+  console.log("Paging, search, hearted recipes and session retry passed");
+  user = "unit-author";
   Object.assign(env, {
     MISE_SCANS: "enabled",
     VISION_PROVIDER: "openai",
@@ -644,7 +840,7 @@ try {
   await click("Paste recipe JSON");
   assert.equal(await imported(), "unfinished");
   await click("Scan with OpenAI");
-  await click("Discard changes");
+  await discard();
   const fixture = await p.screenshot({ type: "png" });
   await p.locator('input[type="file"]').setInputFiles({
     name: "mock.png",

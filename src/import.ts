@@ -1,5 +1,6 @@
 import { available } from "./units.ts";
-import { schema, fmt, type Recipe, type Step } from "./recipe.ts";
+import { fmt } from "./amounts.ts";
+import { schema, type Recipe, type Step } from "./recipe.ts";
 
 export const limit = 128 * 1024;
 type Result =
@@ -30,7 +31,30 @@ function checkTokens(text: string) {
     }
   }
 }
-export function readRecipe(text: string): Result {
+// Chat replies often arrive as one Markdown code block.
+export const unfence = (text: string) =>
+  text.match(/^\s*```[\w-]*[ \t]*\r?\n([\s\S]*?)\r?\n?```\s*$/)?.[1] ?? text;
+const fields: Record<string, string> = {
+  sourceUrl: "Source URL",
+  uses: "Ingredient",
+  text: "Instructions",
+  group: "Section heading",
+  note: "Preparation note",
+};
+function fieldName(path: PropertyKey[]) {
+  return path
+    .map((part) =>
+      typeof part === "number"
+        ? String(part + 1)
+        : part === "ingredients" || part === "steps"
+          ? String(part).slice(0, -1)
+          : (fields[String(part)] ?? String(part)),
+    )
+    .join(" ")
+    .replace(/^./, (c) => c.toUpperCase());
+}
+// Ids and field paths help someone editing JSON. Everyone else sees names.
+export function readRecipe(text: string, forJson = true): Result {
   if (text.length > limit || new TextEncoder().encode(text).length > limit)
     return invalid(
       "Recipe exceeds 128 KiB. Remove embedded images or shorten the text.",
@@ -52,7 +76,15 @@ export function readRecipe(text: string): Result {
     return invalid(
       ...parsed.error.issues
         .slice(0, 12)
-        .map((e) => (e.path.join(".") || "Recipe") + " · " + e.message),
+        .map((e) =>
+          forJson
+            ? (e.path.join(".") || "Recipe") + " · " + e.message
+            : fieldName(e.path) +
+              " · " +
+              (e.code === "too_small" && e.origin === "string"
+                ? "Fill this in."
+                : e.message),
+        ),
     );
   const r = parsed.data;
   const errors: string[] = [],
@@ -62,6 +94,7 @@ export function readRecipe(text: string): Result {
   const index = new Map(r.ingredients.map((i) => [i.id, i]));
   if (index.size !== r.ingredients.length)
     errors.push("ingredients · Give each ingredient a unique id.");
+  const named = (id: string) => (forJson ? id : (index.get(id)?.name ?? id));
   const uses = new Map<string, Array<{ n: number; u: Step["uses"][number] }>>();
   for (const [n, step] of r.steps.entries()) {
     const seen = new Set<string>();
@@ -75,7 +108,7 @@ export function readRecipe(text: string): Result {
         errors.push(
           path +
             " · Combine repeated uses of " +
-            u.ingredient +
+            named(u.ingredient) +
             " or split this step.",
         );
       seen.add(u.ingredient);
@@ -83,7 +116,9 @@ export function readRecipe(text: string): Result {
         u.max !== undefined &&
         (typeof u.amount !== "number" || u.max < u.amount)
       )
-        errors.push(path + " · Check the range for " + u.ingredient + ".");
+        errors.push(
+          path + " · Check the range for " + named(u.ingredient) + ".",
+        );
       const entries = uses.get(u.ingredient) ?? [];
       entries.push({ n: n + 1, u });
       uses.set(u.ingredient, entries);
@@ -99,7 +134,8 @@ export function readRecipe(text: string): Result {
   }
   for (const i of r.ingredients) {
     const entries = uses.get(i.id) ?? [];
-    const name = i.name + " (" + i.id + ")";
+    const name = forJson ? i.name + " (" + i.id + ")" : i.name;
+    const unit = i.unit && " " + i.unit;
     if (
       i.max !== undefined &&
       (typeof i.amount !== "number" || i.max < i.amount)
@@ -163,15 +199,11 @@ export function readRecipe(text: string): Result {
           " vs " +
           i.amount +
           (i.max ? "–" + i.max : "") +
-          " " +
-          i.unit +
+          unit +
           ". " +
           (d === 0
             ? "Nothing left for the remainder"
-            : fmt(Math.abs(d)) +
-              " " +
-              i.unit +
-              (d > 0 ? " excess" : " unallocated")) +
+            : fmt(Math.abs(d)) + unit + (d > 0 ? " excess" : " unallocated")) +
           ". Correct the total or step amounts.",
       );
     }

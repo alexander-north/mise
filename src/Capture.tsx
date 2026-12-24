@@ -42,13 +42,6 @@ export function Capture({
   const [useText, choose] = useState(!!text.value);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
-  if (!session.hosted)
-    return (
-      <p>
-        Hosted imports are off. Use Paste recipe JSON with your own ChatGPT, or
-        enter the recipe manually.
-      </p>
-    );
   if (!session.signedIn)
     return (
       <a

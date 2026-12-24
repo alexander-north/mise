@@ -1,5 +1,8 @@
 import {
   beforeLogin,
+  loginHref,
+  readCooking,
+  writeCooking,
   clearRecovery,
   forgetDraft,
   forgetPreview,
@@ -8,7 +11,7 @@ import {
   resume,
   type Recovery,
 } from "./recovery";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -36,7 +39,8 @@ import {
   Copy,
   FileJson,
 } from "lucide-react";
-import { schema, fmt, yieldText, type Recipe, type Ingredient } from "./recipe";
+import { fmt } from "./amounts";
+import { schema, yieldText, type Recipe, type Ingredient } from "./recipe";
 import {
   demoId,
   demoByline,
@@ -49,7 +53,9 @@ import {
 import {
   api,
   DraftActions,
+  expired,
   message,
+  saveDraft,
   type Session,
   type Draft,
   type Document,
@@ -63,11 +69,14 @@ import {
   WritingPage,
   Create,
   MyProfile,
-  loginHref,
+  Sheet,
+  SignIn,
 } from "./Navigation";
 import { JumpBar } from "./StepTracker";
 import { Ingredients, Instructions } from "./Ingredients";
 import { Home } from "./Home";
+import { Problem } from "./Problem";
+import { useTitle } from "./title";
 import { readRecipe, limit } from "./import";
 import { preset, type Units } from "./units";
 import demoData from "./pad-thai.json";
@@ -116,7 +125,7 @@ function Cookbook({ doc, info, session, preview }: View) {
   });
   const [saving, working] = useState(false);
   const [status, tell] = useState("");
-  const [error, fail] = useState(location.state?.warning ?? "");
+  const [error, fail] = useState<unknown>(location.state?.warning);
   function recipeJson() {
     const pretty = JSON.stringify(r, null, 2);
     return new TextEncoder().encode(pretty).length <= limit
@@ -144,11 +153,20 @@ function Cookbook({ doc, info, session, preview }: View) {
     hearts: info?.hearts ?? 0,
     liked: info?.liked ?? false,
   });
-  const [scale, resize] = useState(1);
-  const [step, go] = useState(-1);
+  const mode = useParams().mode;
+  const base = mode
+    ? location.pathname.slice(0, -mode.length - 1)
+    : location.pathname;
+  const progress = scope && !dirty ? "/" + scope : base;
+  const [kept] = useState(() => readCooking(session, progress, r));
+  const [scale, resize] = useState(kept?.scale ?? 1);
+  const [viewed, view] = useState(kept?.step ?? 0);
+  // Cook mode has its own history entry, so Back returns to the recipe.
+  const cooking = !mode && !!location.state?.cook;
+  const step = cooking ? viewed : -1;
   const [list, showList] = useState(false);
   const [adjust, setAdjust] = useState(false);
-  const [complete, mark] = useState<number[]>([]);
+  const [complete, setComplete] = useState<number[]>(kept?.complete ?? []);
   const active = r.steps.findIndex((_, i) => !complete.includes(i));
   const finished = active === -1;
   const [prompt, ask] = useState("");
@@ -157,18 +175,31 @@ function Cookbook({ doc, info, session, preview }: View) {
     const next = undo
       ? complete.filter((i) => i !== step)
       : [...complete, step];
-    mark(next);
+    setComplete(next);
     const first = r.steps.findIndex((_, n) => !next.includes(n));
     change(first < 0 ? step : first);
   }
-  const mode = useParams().mode;
-  const base = mode
-    ? location.pathname.slice(0, -mode.length - 1)
-    : location.pathname;
-  const [done, check] = useState<string[]>([]);
+  const [done, check] = useState<string[]>(kept?.checked ?? []);
+  useEffect(() => {
+    writeCooking(session, progress, r, {
+      scale,
+      step: viewed,
+      complete,
+      checked: done,
+    });
+  }, [scale, viewed, complete, done]);
+  useTitle(mode ? undefined : r.title);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const starter = useRef<HTMLButtonElement>(null);
+  const wasCooking = useRef(cooking);
+  useEffect(() => {
+    if (wasCooking.current === cooking) return;
+    wasCooking.current = cooking;
+    showList(false);
+    (cooking ? heading : starter).current?.focus({ preventScroll: true });
+  }, [cooking]);
   const [hover, focus] = useState("");
   const [copying, startCopy] = useState(false);
-  const cooking = step >= 0;
   const current = r.steps[step];
   const label = batchOnly(r) ? fmt(scale) + "× batch" : yieldText(r, scale);
   const multipliers = Array.from(
@@ -200,8 +231,9 @@ function Cookbook({ doc, info, session, preview }: View) {
   }
   async function changeUnits(system: "metric" | "customary" | "author") {
     if (saving) return;
-    const next = system === "author" ? {} : preset(r.ingredients, system);
-    fail("");
+    const next =
+      system === "author" ? {} : preset(r.ingredients, system, scale);
+    fail(undefined);
     working(true);
     try {
       if (session.signedIn && scope && !dirty)
@@ -210,7 +242,7 @@ function Cookbook({ doc, info, session, preview }: View) {
         localStorage.setItem(key, JSON.stringify(next));
       setUnits(next);
     } catch (e) {
-      fail("Couldn’t change the units. " + message(e));
+      fail(e);
     } finally {
       working(false);
     }
@@ -218,7 +250,7 @@ function Cookbook({ doc, info, session, preview }: View) {
   async function unit(i: Ingredient, target: string) {
     if (saving) return;
     const next = { ...units, [i.id]: target };
-    fail("");
+    fail(undefined);
     working(true);
     try {
       if (session.signedIn && scope && !dirty)
@@ -227,7 +259,7 @@ function Cookbook({ doc, info, session, preview }: View) {
         localStorage.setItem(key, JSON.stringify(next));
       setUnits(next);
     } catch (e) {
-      fail("Couldn’t save that unit. " + message(e));
+      fail(e);
     } finally {
       working(false);
     }
@@ -238,11 +270,11 @@ function Cookbook({ doc, info, session, preview }: View) {
       return;
     }
     working(true);
-    fail("");
+    fail(undefined);
     try {
       setSocial(await put<Info>({ heart: !social.liked }));
     } catch (e) {
-      fail(message(e));
+      fail(e);
     } finally {
       working(false);
     }
@@ -291,24 +323,39 @@ function Cookbook({ doc, info, session, preview }: View) {
     }
     if (copying) return;
     startCopy(true);
-    fail("");
+    fail(undefined);
     try {
-      const saved = await api<Draft>("drafts/new", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(r),
-      });
-      update(saved, true);
+      const { saved, warning } = await saveDraft(r, undefined, units);
+      update(saved, true, warning);
     } catch (e) {
       startCopy(false);
-      fail(message(e));
+      fail(e);
     }
   }
   function change(i: number) {
     showList(false);
     focus("");
-    go(i);
+    view(i);
     window.scrollTo(0, 0);
+    // Keep the page mounted by carrying its key into the new entry.
+    if (!cooking)
+      nav(location.pathname, {
+        state: {
+          page: location.state?.page ?? location.key,
+          cook: true,
+        },
+      });
+  }
+  function leave() {
+    focus("");
+    nav(-1);
+  }
+  function finish() {
+    setComplete([]);
+    check([]);
+    resize(1);
+    view(0);
+    leave();
   }
   function swap() {
     showList(!list);
@@ -377,6 +424,7 @@ function Cookbook({ doc, info, session, preview }: View) {
         <ImportRecipe
           session={session}
           initial={recipeJson()}
+          draft={dirty ? undefined : draft}
           path={
             draft && !dirty
               ? "/draft/" + draft.id + "/json/" + draft.revision
@@ -393,7 +441,7 @@ function Cookbook({ doc, info, session, preview }: View) {
         <Brand />
         {cooking ? (
           <div className="cook-nav">
-            <button onClick={() => change(-1)}>
+            <button onClick={leave}>
               <X />
               Exit Cook mode
             </button>
@@ -451,15 +499,21 @@ function Cookbook({ doc, info, session, preview }: View) {
         )}
         {prompt && (
           <p className="notice" role="status">
-            {prompt}{" "}
-            <a href={loginHref(session)} onClick={beforeLogin}>
-              Sign in with North Star
-            </a>
+            {session.login ? (
+              <>
+                {prompt}{" "}
+                <a href={loginHref()} onClick={beforeLogin}>
+                  Sign in
+                </a>
+              </>
+            ) : (
+              "Accounts are not set up on this copy of Mise."
+            )}
           </p>
         )}
-        {error && (
+        {!!error && (
           <div className="error" role="alert">
-            {error}
+            {typeof error === "string" ? error : <Problem error={error} />}
           </div>
         )}
         {status && (
@@ -507,7 +561,7 @@ function Cookbook({ doc, info, session, preview }: View) {
                   <button
                     className="outline"
                     onClick={() => {
-                      mark([]);
+                      setComplete([]);
                       check([]);
                       change(0);
                     }}
@@ -526,7 +580,7 @@ function Cookbook({ doc, info, session, preview }: View) {
                 </>
               ) : (
                 <>
-                  <h1>
+                  <h1 ref={heading} tabIndex={-1}>
                     <Instructions r={r} s={current} prefs={prefs} title />
                   </h1>
                   <Instructions r={r} s={current} prefs={prefs} cooking />
@@ -535,7 +589,10 @@ function Cookbook({ doc, info, session, preview }: View) {
             </div>
           </section>
           <footer>
-            <button className="outline" onClick={() => change(step - 1)}>
+            <button
+              className="outline"
+              onClick={() => (step ? change(step - 1) : leave())}
+            >
               <ArrowLeft />
               {step ? "Back" : "Recipe"}
             </button>
@@ -544,7 +601,7 @@ function Cookbook({ doc, info, session, preview }: View) {
               {list ? "Step " + (step + 1) : "Ingredients"}
             </button>
             {finished ? (
-              <button className="primary" onClick={() => change(-1)}>
+              <button className="primary" onClick={finish}>
                 Finish
               </button>
             ) : (
@@ -606,7 +663,7 @@ function Cookbook({ doc, info, session, preview }: View) {
             }}
             openAccount={() => {
               beforeLogin();
-              window.location.assign(loginHref(session));
+              window.location.assign(loginHref());
             }}
           />
         )}
@@ -662,6 +719,7 @@ function Cookbook({ doc, info, session, preview }: View) {
             )}
             <button
               className="primary"
+              ref={starter}
               onClick={() => change(finished ? 0 : active)}
             >
               <ChefHat />
@@ -758,7 +816,7 @@ function Saved({
   const rawId = pathId(useParams().id ?? "");
   const id = rawId && !privateDraft ? originalId(rawId) : rawId;
   const [view, set] = useState<Pick<View, "doc" | "info">>();
-  const [error, fail] = useState("");
+  const [error, fail] = useState<unknown>();
   useEffect(() => {
     let current = true;
     async function load() {
@@ -769,7 +827,7 @@ function Saved({
       const recipe =
         row?.draft ??
         (id === demoId ? demo : await api<Recipe>("public/" + id));
-      const result = readRecipe(JSON.stringify(recipe));
+      const result = readRecipe(JSON.stringify(recipe), false);
       if (!result.ok) throw Error("Could not open this version of the recipe.");
       const info = await api<Info>("info/" + (row ? "draft/" : "r/") + id);
       if (current)
@@ -794,7 +852,7 @@ function Saved({
         });
     }
     load().catch((e) => {
-      if (current) fail(message(e));
+      if (current) fail(e);
     });
     return () => {
       current = false;
@@ -802,28 +860,21 @@ function Saved({
   }, [id, privateDraft]);
   if (error)
     return (
-      <div className="sheet">
-        {error} <Link to="/">Open Mise</Link>
-        {privateDraft && !props.session.signedIn && (
-          <a
-            className="primary"
-            href={
-              "/auth/login?returnTo=" + encodeURIComponent(location.pathname)
-            }
-          >
-            Sign in
-          </a>
-        )}
-      </div>
+      <Sheet>
+        {message(error)} <Link to="/">Open Mise</Link>
+        {privateDraft && expired(error) && <SignIn session={props.session} />}
+      </Sheet>
     );
   return view ? (
     <Cookbook {...view} {...props} />
   ) : (
-    <div className="sheet">Opening recipe…</div>
+    <Sheet>Opening recipe…</Sheet>
   );
 }
 function App() {
   const [session, setSession] = useState<Session>();
+  const [error, fail] = useState<unknown>();
+  const [attempt, retry] = useState(0);
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
@@ -834,8 +885,8 @@ function App() {
         resume(s);
         setSession(s);
       })
-      .catch(() => setSession({ signedIn: false, login: false }));
-  }, []);
+      .catch(fail);
+  }, [attempt]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.key]);
@@ -852,8 +903,24 @@ function App() {
           },
     });
   }
-  if (!session) return <div className="sheet">Opening Mise…</div>;
+  if (!session && error)
+    return (
+      <Sheet>
+        <p role="alert">{message(error)}</p>
+        <button
+          className="outline"
+          onClick={() => {
+            fail(undefined);
+            retry(attempt + 1);
+          }}
+        >
+          Try again
+        </button>
+      </Sheet>
+    );
+  if (!session) return <Sheet>Opening Mise…</Sheet>;
   const props = { session, preview };
+  const page = location.state?.page ?? location.key;
   const local =
     location.pathname.startsWith("/preview/") &&
     restorePreview(session, location.pathname.replace(/\/(edit|json)$/, ""));
@@ -882,29 +949,26 @@ function App() {
         path="/preview/:id/:mode?"
         element={
           local ? (
-            <Cookbook key={location.key} doc={local} {...props} />
+            <Cookbook key={page} doc={local} {...props} />
           ) : (
-            <div className="sheet">
+            <Sheet>
               This preview was local to the previous tab.{" "}
               <Link to="/">Open Mise to import again.</Link>
-            </div>
+            </Sheet>
           )
         }
       />
       <Route
         path="/draft/:id/:mode?"
-        element={<Saved key={location.key} privateDraft {...props} />}
+        element={<Saved key={page} privateDraft {...props} />}
       />
-      <Route
-        path="/r/:id/:mode?"
-        element={<Saved key={location.key} {...props} />}
-      />
+      <Route path="/r/:id/:mode?" element={<Saved key={page} {...props} />} />
       <Route
         path="*"
         element={
-          <div className="sheet">
+          <Sheet>
             Page not found. <Link to="/">Open Mise</Link>
-          </div>
+          </Sheet>
         }
       />
     </Routes>

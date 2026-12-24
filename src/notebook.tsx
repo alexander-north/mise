@@ -4,6 +4,7 @@ import { recipePath } from "./paths";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Trash2 } from "lucide-react";
+import { Conflict, Problem } from "./Problem";
 import type { Recipe } from "./recipe";
 import type { Recovery } from "./recovery";
 export type Session = {
@@ -30,10 +31,31 @@ export type Document = {
   recovery?: Recovery;
   initialUnits?: Record<string, string>;
 };
+class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+export const expired = (e: unknown) =>
+  e instanceof ApiError && e.status === 401;
+export const missing = (e: unknown) =>
+  e instanceof ApiError && e.status === 404;
+export const conflicted = (e: unknown) =>
+  e instanceof ApiError && e.status === 409;
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch("/api/" + path, options);
-  const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) throw Error(data.error ?? "Please try again.");
+  const res = await fetch("/api/" + path, options).catch(() => {
+    throw Error("Can’t reach Mise. Check your connection and try again.");
+  });
+  const data = await res.json<T & { error?: string }>().catch(() => {
+    throw new ApiError(
+      "Mise is having trouble right now. Try again in a moment.",
+      res.status,
+    );
+  });
+  if (!res.ok)
+    throw new ApiError(data.error ?? "Please try again.", res.status);
   return data;
 }
 export const message = (e: unknown) =>
@@ -88,13 +110,13 @@ export function DraftActions({
   openAccount: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("");
+  const [error, fail] = useState<unknown>();
   const [publish, setPublish] = useState(false);
   const [removing, setRemoving] = useState(false);
   const { draft, recipe, dirty } = doc;
   async function commit(action: "save" | "public" | "private") {
     setBusy(true);
-    setStatus("");
+    fail(undefined);
     try {
       if (action === "save") {
         const { saved, warning } = await saveDraft(recipe, draft, units);
@@ -122,14 +144,14 @@ export function DraftActions({
         setPublish(false);
       }
     } catch (e) {
-      setStatus(message(e));
+      fail(e);
     } finally {
       setBusy(false);
     }
   }
   async function remove(draft: Draft) {
     setBusy(true);
-    setStatus("");
+    fail(undefined);
     try {
       await api("drafts/" + draft.id, {
         method: "DELETE",
@@ -137,16 +159,22 @@ export function DraftActions({
       });
       deleted(draft.id);
     } catch (e) {
-      setStatus(message(e));
+      fail(e);
       setBusy(false);
     }
   }
   return (
     <div className="actions">
       {!session.signedIn ? (
-        <button className="outline" onClick={openAccount}>
-          Sign in to save
-        </button>
+        session.login ? (
+          <button className="outline" onClick={openAccount}>
+            Sign in to save
+          </button>
+        ) : (
+          <p>
+            Accounts are not set up here. Copy the JSON to keep this recipe.
+          </p>
+        )
       ) : dirty || !draft ? (
         <button
           className="outline"
@@ -243,7 +271,21 @@ export function DraftActions({
           View public recipe
         </Link>
       )}
-      {status && <p role="alert">{status}</p>}
+      {!!error && (
+        <div role="alert">
+          {dirty && draft && conflicted(error) ? (
+            <Conflict
+              recipe={recipe}
+              draft={draft}
+              session={session}
+              units={units}
+              saved={(d, warning) => update(d, false, warning)}
+            />
+          ) : (
+            <Problem error={error} />
+          )}
+        </div>
+      )}
     </div>
   );
 }

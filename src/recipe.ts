@@ -1,5 +1,6 @@
 import { conversion } from "./units.ts";
 import { z } from "zod";
+import { fmt, formatAmount } from "./amounts.ts";
 const label = z.string().trim().min(1).max(160);
 const id = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/);
 const quantity = z.number().min(0.000001).max(1000000);
@@ -69,10 +70,6 @@ export const schema = z.strictObject({
 export type Recipe = z.infer<typeof schema>;
 export type Ingredient = Recipe["ingredients"][number];
 export type Step = Recipe["steps"][number];
-export const fmt = (n: number) =>
-  n !== 0 && Math.abs(n) < 0.01
-    ? Number(n.toPrecision(3)).toString()
-    : String(Number(n.toFixed(2)));
 export function display(
   i: Ingredient,
   scale: number,
@@ -86,8 +83,8 @@ export function display(
   const factor = (i.scaling === "fixed" ? 1 : scale) * multiple;
   return (
     (i.approximate || estimated ? "≈" : "") +
-    fmt(amount * factor) +
-    (max ? "–" + fmt(max * factor) : "") +
+    formatAmount(amount * factor, unit) +
+    (max ? "–" + formatAmount(max * factor, unit) : "") +
     (unit ? " " + unit : "")
   );
 }

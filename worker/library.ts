@@ -1,5 +1,5 @@
 import { accountLimit, reserve } from "./guards.ts";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { Env } from "./index.ts";
@@ -10,40 +10,63 @@ import { available } from "../src/units.ts";
 import type { Recipe } from "../src/recipe.ts";
 
 export const library = new Hono<Env>();
-library.get("/library", async (c) => {
+// The account reading this page, if any.
+async function readerOf(c: Context<Env>) {
+  if (new URL(c.req.url).origin !== c.env.APP_ORIGIN) return "";
+  const user = await createAuthClient(c.env).getSession(c.req.raw);
+  return user ? JSON.stringify([user.issuer, user.sub]) : "";
+}
+library.get("/library", (c) => shelf(c));
+library.get("/hearted", async (c) => {
+  const reader = await readerOf(c);
+  return reader
+    ? shelf(c, reader)
+    : c.json({ error: "Sign in to see your hearted recipes." }, 401);
+});
+// Visible publications only. A reader narrows them to that account's hearts.
+async function shelf(c: Context<Env>, reader = "") {
+  const q = (c.req.query("q") ?? "").trim();
+  if (q.length > 80) return c.json({ error: "Search is too long." }, 400);
   const author = c.req.query("author") ?? "";
   const offset = Number(c.req.query("offset") ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0)
     return c.json({ error: "Invalid offset" }, 400);
+  // D1 caps LIKE patterns at 50 bytes. instr has no wildcards to escape.
   const rows = await c.env.DB.prepare(
     `SELECT slug,COALESCE(a.display_name,p.byline) AS byline,a.public_id AS authorId,a.demo AS demo,json_extract(document,'$.title') AS title,
  substr(json_extract(document,'$.description'),1,200) AS description,
  json_array_length(document,'$.steps') AS steps,
  (SELECT count(*) FROM hearts h WHERE h.recipe_key=p.recipe_id) AS hearts
- FROM publications p JOIN recipes r ON r.id=p.recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE p.visible=1 AND (?='' OR a.public_id=?) ORDER BY published_at DESC,slug LIMIT 51 OFFSET ?`,
+ FROM publications p JOIN recipes r ON r.id=p.recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE p.visible=1 AND (?='' OR a.public_id=?)
+ AND (?='' OR instr(lower(json_extract(document,'$.title')),lower(?)) OR instr(lower(json_extract(document,'$.description')),lower(?)))
+ AND (?='' OR EXISTS (SELECT 1 FROM hearts mine WHERE mine.recipe_key=p.recipe_id AND mine.reader=?)) ORDER BY published_at DESC,slug LIMIT 51 OFFSET ?`,
   )
-    .bind(author, author, offset)
+    .bind(author, author, q, q, q, reader, reader, offset)
     .all();
   const cards = rows.results.slice(0, 50);
-  if (!offset && (!author || author === "mise")) {
+  const found = (demo.title + "\n" + demo.description)
+    .toLowerCase()
+    .includes(q.toLowerCase());
+  if (!offset && found && (!author || author === "mise")) {
     const hearts = await c.env.DB.prepare(
-      "SELECT count(*) AS n FROM hearts WHERE recipe_key=?",
+      "SELECT count(*) AS n,count(CASE WHEN reader=? THEN 1 END) AS own FROM hearts WHERE recipe_key=?",
     )
-      .bind(demoId)
-      .first<number>("n");
-    cards.unshift({
-      slug: demoId,
-      authorId: "mise",
-      demo: 1,
-      title: demo.title,
-      description: demo.description,
-      byline: demoByline,
-      steps: demo.steps.length,
-      hearts,
-    });
+      .bind(reader, demoId)
+      .first<{ n: number; own: number }>();
+    if (!reader || hearts?.own)
+      cards.unshift({
+        slug: demoId,
+        authorId: "mise",
+        demo: 1,
+        title: demo.title,
+        description: demo.description,
+        byline: demoByline,
+        steps: demo.steps.length,
+        hearts: hearts?.n ?? 0,
+      });
   }
   return c.json({ cards, more: rows.results.length > 50 });
-});
+}
 
 library.use(
   "/info/*",

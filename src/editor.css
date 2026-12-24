@@ -109,6 +109,7 @@
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+  align-items: flex-start;
   max-width: 100%;
 }
 .editor .yield-fields label {
@@ -230,8 +231,39 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.editor .remove {
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
   margin-top: 10px;
+}
+.row-actions .remove {
+  margin-right: auto;
+}
+.editor .row-actions button {
+  min-width: 44px;
+}
+.editor .check-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.editor .check-field input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.undo button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 @media (max-width: 800px) {
   .editor .tools .start {

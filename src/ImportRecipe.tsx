@@ -1,12 +1,12 @@
 import { Capture } from "./Capture";
 import { Fold } from "./Motion";
 import { useState } from "react";
-import type { Session } from "./notebook";
-import { useRecovery, type Recovery } from "./recovery";
+import type { Draft, Session } from "./notebook";
+import { useOlderWork, useRecovery, type Recovery } from "./recovery";
 import { z } from "zod";
 import { Copy, ClipboardCheck, ArrowRight } from "lucide-react";
 import { schema, type Recipe } from "./recipe";
-import { readRecipe } from "./import";
+import { readRecipe, unfence } from "./import";
 import sample from "./example.json";
 const example = JSON.stringify(sample, null, 2);
 const prompt =
@@ -23,8 +23,10 @@ export function ImportRecipe({
   session,
   initial = "",
   path = location.pathname,
+  draft,
   preview,
 }: {
+  draft?: Draft;
   session: Session;
   initial?: string;
   path?: string;
@@ -32,7 +34,13 @@ export function ImportRecipe({
 }) {
   const typed = useRecovery(session, initial, path);
   const extracted = useRecovery(session, "", "/import/scan");
-  const [scan, choose] = useState(path === "/import" && !!extracted.value);
+  const older = useOlderWork<string>(
+    session,
+    draft && "/draft/" + draft.id + "/json",
+    draft?.revision,
+  );
+  const scans = path === "/import" && !!session.hosted;
+  const [scan, choose] = useState(scans && !!extracted.value);
   const work = scan ? extracted : typed;
   const { value: text, set: edit } = work;
   const [copied, setCopied] = useState(false);
@@ -40,7 +48,7 @@ export function ImportRecipe({
   const [errors, report] = useState<string[]>([]);
   return (
     <div className="import">
-      {path === "/import" && (
+      {scans && (
         <div className="tabs import-tabs">
           <button
             aria-pressed={!scan}
@@ -72,6 +80,7 @@ export function ImportRecipe({
         />
       ) : (
         <>
+          {older(typed.set)}
           {scan ? (
             <p>
               Check the transcription. Preview the recipe to edit ingredients
@@ -152,7 +161,7 @@ export function ImportRecipe({
           <button
             className="primary wide"
             onClick={() => {
-              const result = readRecipe(text);
+              const result = readRecipe(unfence(text));
               if (result.ok)
                 preview(result.recipe, result.warnings, work.recovery);
               else report(result.errors);

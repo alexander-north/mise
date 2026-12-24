@@ -1,4 +1,5 @@
 import test from "node:test";
+import { guards } from "./guards.fixture.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
@@ -18,6 +19,8 @@ test(
         readFileSync("migrations/0002_library.sql", "utf8") +
         readFileSync("migrations/0003_authors.sql", "utf8") +
         readFileSync("migrations/0004_visibility.sql", "utf8") +
+        readFileSync("migrations/0005_imports.sql", "utf8") +
+        readFileSync("migrations/0006_usage.sql", "utf8") +
         readFileSync("examples/demo.sql", "utf8"),
     );
     const DB = {
@@ -37,6 +40,7 @@ test(
     } as unknown as D1Database;
     const origin = "https://example.invalid";
     const env = {
+      ...guards(),
       DB,
       APP_ORIGIN: origin,
       ISSUER: "https://issuer.invalid/test",
@@ -265,6 +269,108 @@ test(
     );
     assert.match(await (await req("", info)).text(), /Chef Apple/);
     assert.deepEqual(await read(), JSON.parse(updated));
+    const scan = (user: string, text: string) =>
+      req(user, "capture", "POST", JSON.stringify({ text }));
+    assert.equal((await scan("a", "text")).status, 503);
+    Object.assign(env, {
+      MISE_SCANS: "enabled",
+      VISION_PROVIDER: "openai",
+      VISION_API_KEY: "test",
+      VISION_IMPORT_LIMIT: "4",
+    });
+    assert.equal((await scan("", "text")).status, 401);
+    assert.equal(
+      (await req("a", "capture", "POST", "{}", 1, "https://other.invalid"))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await req(
+          "a",
+          "capture",
+          "POST",
+          JSON.stringify({ image: "https://example.org/" }),
+        )
+      ).status,
+      400,
+    );
+    assert.equal((await scan("a", "a".repeat(12001))).status, 400);
+    const original = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, "https://api.openai.com/v1/responses");
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.store, false);
+      assert.equal(body.text.format.strict, true);
+      calls++;
+      return Response.json({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [
+              calls === 3
+                ? { type: "refusal" }
+                : {
+                    type: "output_text",
+                    text:
+                      calls === 2
+                        ? sample.replace('"amount": 20', '"amount": 25')
+                        : sample,
+                  },
+            ],
+          },
+        ],
+      });
+    };
+    try {
+      const statuses = await Promise.all(
+        [1, 2].map(async () => (await scan("a", "test")).status),
+      );
+      assert.deepEqual(statuses.sort(), [200, 429]);
+      assert.match(
+        await (await scan("a", "Contradictory split")).text(),
+        /5 mL excess/,
+      );
+      assert.equal((await scan("a", "Incomplete")).status, 502);
+      assert.equal((await scan("a", "Over daily quota")).status, 429);
+      assert.equal((await scan("b", "test")).status, 200);
+      assert.equal((await scan("c", "test")).status, 429);
+      assert.equal(calls, 4);
+    } finally {
+      globalThis.fetch = original;
+    }
+
+    // Account quota applies across preferences and recipe edits.
+    const reset = () => req("a", info, "PUT", JSON.stringify({ reset: true }));
+    for (let i = 0; i < 12; i++) assert.equal((await reset()).status, 200);
+    assert.equal((await reset()).status, 429);
+    assert.equal((await req("b", "drafts/new", "PUT", sample)).status, 201);
+    sqlite.exec("UPDATE mise_usage SET used=4999");
+    const last = await Promise.all(
+      ["c", "d"].map(
+        async (u) => (await req(u, "drafts/new", "PUT", sample)).status,
+      ),
+    );
+    assert.deepEqual(last.sort(), [201, 429]);
+    assert.equal((await req("b", "profile", "PUT", rename)).status, 429);
+    assert.equal((await req("", "library")).status, 200);
+    assert.equal(
+      (await req("a", id + "/publish", "DELETE", undefined, 2)).status,
+      200,
+    );
+    sqlite.exec(
+      "UPDATE mise_usage SET day='2001-01-01'; UPDATE mise_writer_usage SET day='2001-01-01'",
+    );
+    assert.equal((await req("a", "drafts/new", "PUT", sample)).status, 201);
+    assert.equal(sqlite.prepare("SELECT used FROM mise_usage").get()?.used, 1);
+    Object.assign(
+      env,
+      guards((name) => name !== "MISE_ACCOUNT"),
+    );
+    assert.equal((await req("b", info, "PUT", "{}")).status, 429);
+    assert.equal((await req("a", "drafts/new", "PUT", sample)).status, 429);
     sqlite.close();
   },
 );

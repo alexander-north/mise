@@ -1,3 +1,4 @@
+import { accountLimit, reserve } from "./guards.ts";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -68,6 +69,10 @@ library.on(["GET", "PUT"], "/info/:kind/:id", async (c) => {
     if (c.req.header("Origin") !== c.env.APP_ORIGIN)
       return c.json({ error: "Request origin mismatch." }, 403);
   }
+  if (c.req.method === "PUT") {
+    const denied = await accountLimit(c, reader);
+    if (denied) return denied;
+  }
   type RecordRow = {
     key: string;
     authorId?: string;
@@ -103,6 +108,21 @@ library.on(["GET", "PUT"], "/info/:kind/:id", async (c) => {
   const key = row.key;
   if (c.req.method === "PUT") {
     const data = await c.req.json().catch(() => null);
+    // Resets can remove every stored preference for this recipe.
+    const cost =
+      data?.reset === true
+        ? 200
+        : Math.max(1, Math.min(200, Object.keys(data?.units ?? {}).length));
+    const denied = await reserve(c, reader, Math.ceil(cost / 5));
+    if (denied) return denied;
+    if (z.strictObject({ reset: z.literal(true) }).safeParse(data).success) {
+      await c.env.DB.prepare(
+        "DELETE FROM unit_choices WHERE reader=? AND recipe_key=?",
+      )
+        .bind(reader, key)
+        .run();
+      return c.json({ ok: true });
+    }
     const group = z
       .strictObject({ units: z.record(z.string().max(40), z.string().max(32)) })
       .safeParse(data);

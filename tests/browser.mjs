@@ -19,6 +19,7 @@ db.exec(
     readFileSync("examples/demo.sql", "utf8"),
 );
 const DB = {
+  batch: async (ops) => ops.map((op) => op.run()),
   prepare: (sql) => ({
     bind: (...args) => {
       const stmt = db.prepare(sql);
@@ -590,6 +591,26 @@ try {
   console.log(
     "Whole-item suggestion and independent author/reader units passed",
   );
+  user = "unit-author";
+  await p.goto(origin + "/?view=mine");
+  await p.locator(".recipe-card h2 a").first().click();
+  await expectVisibility(true);
+  const removal = p.getByRole("button", { name: "Delete recipe" });
+  assert.equal(await removal.count(), 0);
+  await visibility.click();
+  await expectVisibility(false);
+  await removal.click();
+  await p.getByText(/This permanently deletes/).waitFor();
+  await width();
+  await click("Cancel");
+  await p.getByText(/This permanently deletes/).waitFor({ state: "detached" });
+  await p.reload();
+  await removal.click();
+  await click("Delete permanently");
+  await p.getByRole("heading", { name: "Start your collection" }).waitFor();
+  await p.goto(origin + publishedUnits);
+  await p.getByText("Recipe or page not found.").waitFor();
+  console.log("Private-only delete, cancel and confirmed removal passed");
   Object.assign(env, {
     MISE_SCANS: "enabled",
     VISION_PROVIDER: "openai",

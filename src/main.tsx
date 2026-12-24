@@ -1,6 +1,7 @@
 import {
   beforeLogin,
   clearRecovery,
+  forgetDraft,
   forgetPreview,
   rememberPreview,
   restorePreview,
@@ -599,6 +600,10 @@ function Cookbook({ doc, info, session, preview }: View) {
             doc={{ ...doc, draft }}
             session={session}
             update={update}
+            deleted={(id) => {
+              forgetDraft(session, id);
+              nav("/?view=mine", { replace: true });
+            }}
             openAccount={() => {
               beforeLogin();
               window.location.assign(loginHref(session));

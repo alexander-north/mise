@@ -282,5 +282,36 @@ app.delete("/api/drafts/:id/publish", async (c) => {
         409,
       );
 });
+// A public recipe must be taken private first. The revision ties the
+// confirmation to the version the owner was looking at.
+app.delete("/api/drafts/:id", async (c) => {
+  const revision = Number(c.req.header("If-Match"));
+  if (!Number.isSafeInteger(revision) || revision < 1)
+    return c.json({ error: "A revision is required." }, 400);
+  const id = c.req.param("id");
+  const db = c.env.DB;
+  const allowed = `EXISTS (SELECT 1 FROM recipes r WHERE r.id=? AND r.owner_id=? AND r.revision=?
+ AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.recipe_id=r.id AND p.visible=1))`;
+  const remove = (table: string, column: string) =>
+    db
+      .prepare(`DELETE FROM ${table} WHERE ${column}=? AND ${allowed}`)
+      .bind(id, id, c.get("owner"), revision);
+  // One transaction. The recipe goes last because the others depend on it.
+  const results = await db.batch([
+    remove("hearts", "recipe_key"),
+    remove("unit_choices", "recipe_key"),
+    remove("publications", "recipe_id"),
+    remove("recipes", "id"),
+  ]);
+  return results[3].meta.changes
+    ? c.json({ ok: true })
+    : c.json(
+        {
+          error:
+            "Recipe unavailable, changed or public. Reopen it and try again.",
+        },
+        409,
+      );
+});
 app.notFound((c) => c.json({ error: "Recipe or page not found." }, 404));
 export default app;

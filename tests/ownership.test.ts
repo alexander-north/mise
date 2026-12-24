@@ -22,6 +22,17 @@ test(
         readFileSync("examples/demo.sql", "utf8"),
     );
     const DB = {
+      batch: async (ops: { run: () => unknown }[]) => {
+        sqlite.exec("BEGIN");
+        try {
+          const results = ops.map((op) => op.run());
+          sqlite.exec("COMMIT");
+          return results;
+        } catch (e) {
+          sqlite.exec("ROLLBACK");
+          throw e;
+        }
+      },
       prepare: (sql: string) => ({
         bind: (...args: SQLInputValue[]) => {
           const stmt = sqlite.prepare(sql);
@@ -363,6 +374,54 @@ test(
     );
     assert.equal((await req("a", "drafts/new", "PUT", sample)).status, 201);
     assert.equal(sqlite.prepare("SELECT used FROM mise_usage").get()?.used, 1);
+
+    // Deleting stays free of the write budget so a full notebook can be cleared.
+    const made = await req("e", "drafts/new", "PUT", sample);
+    const gone = "drafts/" + ((await made.json()) as { id: string }).id;
+    const kept = await req("e", "drafts/new", "PUT", sample);
+    const keep = "drafts/" + ((await kept.json()) as { id: string }).id;
+    const live = (await (await req("e", gone + "/publish", "POST")).json()) as {
+      slug: string;
+    };
+    const liveInfo = "info/r/" + live.slug;
+    assert.equal((await req("b", liveInfo, "PUT", heart)).status, 200);
+    const units = JSON.stringify({ units: { oil: "L" } });
+    assert.equal((await req("b", liveInfo, "PUT", units)).status, 200);
+    const key = gone.split("/")[1];
+    const rows = () =>
+      [
+        ["hearts", "recipe_key"],
+        ["unit_choices", "recipe_key"],
+        ["publications", "recipe_id"],
+        ["recipes", "id"],
+      ].map(
+        ([table, column]) =>
+          sqlite
+            .prepare(`SELECT count(*) AS n FROM ${table} WHERE ${column}=?`)
+            .get(key)?.n,
+      );
+    const total = () =>
+      sqlite.prepare("SELECT count(*) AS n FROM recipes").get()?.n as number;
+    const before = total();
+    const remove = async (user: string, version = 1, from = origin) =>
+      (await req(user, gone, "DELETE", undefined, version, from)).status;
+    assert.equal(await remove("e"), 409);
+    assert.deepEqual(rows(), [1, 1, 1, 1]);
+    assert.equal((await req("e", gone + "/publish", "DELETE")).status, 200);
+    assert.equal(await remove(""), 401);
+    assert.equal(await remove("e", 1, "https://other.invalid"), 403);
+    assert.equal(await remove("b"), 409);
+    assert.equal(await remove("e", 2), 409);
+    assert.equal(await remove("e", 0), 400);
+    assert.deepEqual(rows(), [1, 1, 1, 1]);
+    sqlite.exec("UPDATE mise_usage SET used=5000");
+    assert.equal(await remove("e"), 200);
+    assert.deepEqual(rows(), [0, 0, 0, 0]);
+    assert.equal(total(), before - 1);
+    assert.equal(await remove("e"), 409);
+    assert.equal((await req("e", gone)).status, 404);
+    assert.equal((await req("e", keep)).status, 200);
+    assert.equal((await req("", "public/" + live.slug)).status, 404);
     Object.assign(
       env,
       guards((name) => name !== "MISE_ACCOUNT"),

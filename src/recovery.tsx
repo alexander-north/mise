@@ -138,6 +138,19 @@ export function clearRecovery(session: Session, recovery?: Recovery) {
   if (read(name)?.id === recovery.id) write(name);
 }
 
+// A deleted recipe must not leave its unsaved edits behind in this tab.
+export function forgetDraft(session: Session, id: string) {
+  const prefix = key(session, "/draft/" + id);
+  try {
+    for (const name of Object.keys(sessionStorage))
+      if (name.startsWith(prefix)) sessionStorage.removeItem(name);
+  } catch {
+    /* Blocked storage holds nothing to clear. */
+  }
+  for (const name of [...memory.keys()])
+    if (name.startsWith(prefix)) memory.delete(name);
+}
+
 export function rememberPreview(session: Session, path: string, doc: Document) {
   return write(key(session, path), { id: crypto.randomUUID(), value: doc });
 }

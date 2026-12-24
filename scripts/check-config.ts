@@ -23,10 +23,11 @@ export function checkConfig(config: Config) {
   if (
     config.vars?.MISE_SCANS !== "disabled" ||
     config.workers_dev !== false ||
-    !config.limits ||
-    !Number.isInteger(config.limits.cpu_ms) ||
-    config.limits.cpu_ms <= 0 ||
-    config.limits.cpu_ms > 30 ||
+    // Workers Free rejects this setting and enforces a smaller limit itself.
+    (config.limits !== undefined &&
+      (!Number.isInteger(config.limits.cpu_ms) ||
+        config.limits.cpu_ms <= 0 ||
+        config.limits.cpu_ms > 30)) ||
     !config.observability?.enabled ||
     !config.observability.logs?.enabled ||
     config.observability.logs.invocation_logs !== false ||

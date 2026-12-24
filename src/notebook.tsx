@@ -3,6 +3,7 @@ import { available } from "./units";
 import { recipePath } from "./paths";
 import { useState } from "react";
 import { Link } from "react-router";
+import { Trash2 } from "lucide-react";
 import type { Recipe } from "./recipe";
 import type { Recovery } from "./recovery";
 export type Session = {
@@ -75,6 +76,7 @@ export function DraftActions({
   doc,
   session,
   update,
+  deleted,
   openAccount,
 }: {
   doc: Document;
@@ -82,11 +84,13 @@ export function DraftActions({
   units: Record<string, string>;
   update: (d: Draft, copy?: boolean, warning?: string) => void;
 
+  deleted: (id: string) => void;
   openAccount: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [publish, setPublish] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const { draft, recipe, dirty } = doc;
   async function commit(action: "save" | "public" | "private") {
     setBusy(true);
@@ -123,6 +127,20 @@ export function DraftActions({
       setBusy(false);
     }
   }
+  async function remove(draft: Draft) {
+    setBusy(true);
+    setStatus("");
+    try {
+      await api("drafts/" + draft.id, {
+        method: "DELETE",
+        headers: { "If-Match": String(draft.revision) },
+      });
+      deleted(draft.id);
+    } catch (e) {
+      setStatus(message(e));
+      setBusy(false);
+    }
+  }
   return (
     <div className="actions">
       {!session.signedIn ? (
@@ -145,9 +163,11 @@ export function DraftActions({
             aria-label="Public recipe"
             aria-checked={!!draft.slug}
             disabled={busy}
-            onClick={() =>
-              draft.slug ? commit("private") : setPublish(!publish)
-            }
+            onClick={() => {
+              setRemoving(false);
+              if (draft.slug) commit("private");
+              else setPublish(!publish);
+            }}
           >
             <span aria-hidden="true" />
             {draft.slug ? "Public" : "Private"}
@@ -155,6 +175,20 @@ export function DraftActions({
           {draft.slug && draft.live !== draft.revision && !publish && (
             <button className="outline" onClick={() => setPublish(true)}>
               Update public version
+            </button>
+          )}
+          {!draft.slug && (
+            <button
+              className="delete-recipe"
+              aria-expanded={removing}
+              disabled={busy}
+              onClick={() => {
+                setPublish(false);
+                setRemoving(!removing);
+              }}
+            >
+              <Trash2 />
+              Delete recipe
             </button>
           )}
           <Fold>
@@ -175,6 +209,26 @@ export function DraftActions({
                     onClick={() => commit("public")}
                   >
                     {draft.slug ? "Confirm update" : "Make public"}
+                  </button>
+                </div>
+              </div>
+            )}
+            {removing && !draft.slug && (
+              <div className="confirm-public">
+                <p>
+                  This permanently deletes <strong>{recipe.title}</strong>. This
+                  cannot be undone.
+                </p>
+                <div className="row">
+                  <button disabled={busy} onClick={() => setRemoving(false)}>
+                    Cancel
+                  </button>
+                  <button
+                    className="primary danger"
+                    disabled={busy}
+                    onClick={() => remove(draft)}
+                  >
+                    Delete permanently
                   </button>
                 </div>
               </div>

@@ -32,6 +32,7 @@ test("throttles before auth and database access and limits each pool separately"
     ["/api/info/r/example", "PUT", "MISE_WRITE"],
     ["/api/drafts/new", "PUT", "MISE_WRITE"],
     ["/api/profile", "PUT", "MISE_WRITE"],
+    ["/api/drafts/example", "DELETE", "MISE_WRITE"],
   ]) {
     const seen: string[] = [];
     const response = await request(
@@ -82,8 +83,10 @@ test("missing or failing limits stop work, scans stay off even with old keys", a
 test("deployment requires Mise protections and refuses enabled scans", () => {
   const config = JSON.parse(readFileSync("wrangler.example.jsonc", "utf8"));
   checkConfig(config);
+  checkConfig({ ...config, limits: undefined });
   for (const changes of [
     { limits: {} },
+    { limits: { cpu_ms: 31 } },
     { vars: { MISE_SCANS: "enabled" } },
     { ratelimits: [] },
     { workers_dev: true },

@@ -29,5 +29,20 @@ jobs:
       - run: npm run test:limits
       - run: npx --no-install wrangler deploy --dry-run --config wrangler.example.jsonc
       - run: npx --no-install wrangler d1 migrations apply DB --local --config wrangler.example.jsonc
-      - run: npx --no-install playwright install --with-deps chromium
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Chrome comes with the runner, which avoids a slow Playwright download.
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
       - run: npm run test:browser

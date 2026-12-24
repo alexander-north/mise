@@ -2,7 +2,7 @@
 
 A mobile cookbook, recipe editor and kitchen print view. The Mise wordmark returns to the library. Switch between My recipes and Public recipes, start with New recipe, or choose Import from the profile dropdown. The machine-readable schema is served at `/api/schema/v1`.
 
-This is a public, owner-maintained project. Outside contributions are currently closed. See [LICENSE](LICENSE) for terms.
+Mise is open source under the [MIT license](LICENSE). Outside contributions are currently paused.
 
 ## Interface conventions
 

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { Env } from "./index.ts";
-import { createAuthClient } from "./.sdk/index.ts";
+import { createAuthClient } from "./xauth/index.ts";
 import { demoId, demoByline } from "../src/paths.ts";
 import demo from "../src/pad-thai.json" with { type: "json" };
 import { available } from "../src/units.ts";

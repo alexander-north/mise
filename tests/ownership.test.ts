@@ -1,18 +1,16 @@
 import test from "node:test";
 import { guards } from "./guards.fixture.ts";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { randomBytes } from "node:crypto";
 import app from "../worker/index.ts";
+import { createCookieCodec, sessionCookie } from "../worker/xauth/cookies.ts";
 import { readRecipe } from "../src/import.ts";
 const sample = readFileSync("src/example.json", "utf8");
 test(
   "isolated owner writes, private revisions and explicit publication",
-  { skip: !existsSync("worker/.sdk/cookies.ts") },
   async () => {
-    const sdkPath = "../worker/.sdk/cookies.ts";
-    const { createCookieCodec, sessionCookie } = await import(sdkPath);
     const sqlite = new DatabaseSync(":memory:");
     sqlite.exec(
       readFileSync("migrations/0001_recipes.sql", "utf8") +

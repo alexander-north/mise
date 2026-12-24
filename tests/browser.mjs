@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
 import app from "../worker/index.ts";
-import { createCookieCodec, sessionCookie } from "../worker/.sdk/cookies.ts";
+import { createCookieCodec, sessionCookie } from "../worker/xauth/cookies.ts";
 
 const db = new DatabaseSync(":memory:");
 db.exec(

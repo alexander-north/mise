@@ -11,11 +11,11 @@ Mise is open source under the [MIT license](LICENSE). Outside contributions are 
 
 ## Local setup
 
-Use Node 24 and npm. Run `npm ci`, then `npm run build` and `npm test`. A clean build without the private SDK supports anonymous use. Copy `wrangler.example.jsonc` to ignored `wrangler.jsonc` and configure your own D1 database and Worker names. Use `npx wrangler d1 migrations apply DB --local` followed by `npm run preview` to serve the build. For UI development, keep that running on port 8787 and start `npm run dev` in another terminal.
+Use Node 24 and npm. Run `npm ci`, then `npm run build` and `npm test`. Without sign-in settings, Mise supports anonymous use. Copy `wrangler.example.jsonc` to ignored `wrangler.jsonc` and configure your own D1 database and Worker names. Use `npx wrangler d1 migrations apply DB --local` followed by `npm run preview` to serve the build. For UI development, keep that running on port 8787 and start `npm run dev` in another terminal.
 
-For account features, run `npm run identity -- <path-to-authorized-x-auth-v1-checkout>` and rebuild. The preparation script reads only two SDK files at the pinned revision into ignored storage. Configure the exact HTTPS APP_ORIGIN with the registered /auth/callback, ISSUER, CLIENT_ID, CLIENT_SECRET and a separate SESSION_SECRET. Use ignored .dev.vars for a separate local registration. Keep provider and deployment credentials out of the client. No vision service is required.
+Accounts use [x-auth](https://github.com/alexander-north/x-auth), a self-hosted OpenID Connect issuer. Its Apache-2.0 client is included in [worker/xauth](worker/xauth/README.md). To enable sign-in, run your own issuer, register Mise as a confidential client and configure the exact HTTPS APP_ORIGIN with the registered /auth/callback, ISSUER, CLIENT_ID, CLIENT_SECRET and a separate SESSION_SECRET. Use ignored .dev.vars for a separate local registration. Keep provider and deployment credentials out of the client. No vision service is required.
 
-The local browser test requires the pinned SDK and Chromium. Run `npx playwright install chromium` or set CHROME_PATH to an installed Chromium executable, then `npm run test:browser` after building. It uses disposable local test identities and SQLite. The ownership test skips without the SDK.
+The local browser test requires Chromium. Run `npx playwright install chromium` or set CHROME_PATH to an installed Chromium executable, then `npm run test:browser` after building. It uses disposable local test identities and SQLite.
 
 ## Mise traffic and cost controls
 

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { schema } from "../src/recipe.ts";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { createAuthClient } from "./.sdk/index.ts";
+import { createAuthClient } from "./xauth/index.ts";
 import { readRecipe, limit } from "../src/import.ts";
 type Bindings = Guards & {
   MISE_SCANS?: string;

@@ -25,7 +25,7 @@ Configure the DB binding, custom domain route with custom_domain enabled, and Wo
 - Share copies `/r/<id>`. The optional title in `/r/<id>-<title>` is cosmetic. Only the stable ID is used for lookup. Publication lists a snapshot with a public byline and any source URL. Sharing a draft link does not grant access. Unsaved preview paths are local to the tab.
 - A signed-in copy creates an independent private recipe. Hearts are reversible and counted once per account. Signed-in readers save units per recipe in D1. Guest preferences on public recipes stay in local storage. Tap an ingredient amount to scale by that ingredient or change the display unit. In Cook mode only unit changes are available.
 
-## Review limits
+## Known limits
 
 - Imports stay in the tab until explicitly saved. A sign-in initiated from an unsaved preview uses session storage for that redirect. Saved drafts and published snapshots are independent. New drafts are limited to 100 per account. Public links stay live after editing until the owner confirms Update public version or switches to Private. Public restores the same link with the current content after inline confirmation. Independent copies remain with their owners.
 - New recipe and Edit share the recipe layout. Choose an exact amount, a decimal range, or a qualitative quantity. The unit dropdown preserves unfamiliar units on imported recipes. Only steps can specify some or remaining.

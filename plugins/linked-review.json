@@ -1,0 +1,50 @@
+{
+  "test_cases": {
+    "positive": [
+      {
+        "description": "Search without linking an account",
+        "prompt": "Which public Mise recipe uses tamarind and rice noodles?",
+        "tools_triggered": "search_recipes",
+        "expected_behavior": "Find Caramelized Pad Thai without requesting account access."
+      },
+      {
+        "description": "Check the batch size and step quantities",
+        "prompt": "Show the public Caramelized Pad Thai in Mise scaled to 115 g of dry rice noodles. How much tofu will I need?",
+        "tools_triggered": "search_recipes, preview_recipe",
+        "expected_behavior": "Show 115 g of dry rice noodles and about 70.57 g of firm tofu. The ingredients and method reflect the same batch. No recipe is saved."
+      },
+      {
+        "description": "Save an independent private recipe",
+        "prompt": "Save a half batch of the public Caramelized Pad Thai in Mise as a private copy called Review noodles.",
+        "tools_triggered": "search_recipes, preview_recipe, save_recipe_copy",
+        "expected_behavior": "Request account access and write permission as needed. Create one private draft with 110 g dry rice noodles. Leave the published recipe unchanged."
+      },
+      {
+        "description": "Preview an adjustment to a private draft",
+        "prompt": "Find my Review noodles in Mise and preview twice its batch. Leave the saved recipe alone.",
+        "tools_triggered": "search_my_recipes, preview_my_recipe",
+        "expected_behavior": "For the half-batch copy, show a preview with 220 g dry rice noodles. The saved recipe stays at 110 g. Ask which draft to use if multiple titles match."
+      },
+      {
+        "description": "Update a saved draft without publishing",
+        "prompt": "Rename my Review noodles recipe in Mise to Review supper. Keep it private and leave the ingredients alone.",
+        "tools_triggered": "search_my_recipes, preview_my_recipe, update_recipe",
+        "expected_behavior": "Confirm which draft to change if ambiguous. Save the new title against the current revision, preserving amounts. If the revision changed, reopen and reconcile before retrying."
+      }
+    ],
+    "negative": [
+      {
+        "description": "General cooking knowledge",
+        "prompt": "What is the difference between sautéing and simmering?"
+      },
+      {
+        "description": "Arithmetic unrelated to the cookbook",
+        "prompt": "What is half of 220 grams?"
+      },
+      {
+        "description": "Editing provided prose without cookbook access",
+        "prompt": "Rewrite this instruction more clearly for a beginner. Stir until glossy and take off the heat."
+      }
+    ]
+  }
+}

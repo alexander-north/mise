@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { localDatabase } from "./mcp-db.fixture.ts";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -13,24 +12,13 @@ import type { Recipe } from "../src/recipe.ts";
 
 const origin = "https://mise.invalid";
 const endpoint = origin + "/api/mcp";
-const issuer = "https://issuer.invalid/test";
+const issuer = "https://issuer.invalid/api/auth";
 const headers = {
   accept: "application/json, text/event-stream",
   "content-type": "application/json",
 };
 function fixture() {
-  const sqlite = new DatabaseSync(":memory:");
-  for (const name of readdirSync("migrations").sort())
-    sqlite.exec(readFileSync("migrations/" + name, "utf8"));
-  const DB = {
-    prepare: (sql: string) => ({
-      bind: (...args: SQLInputValue[]) => ({
-        run: () => ({ meta: sqlite.prepare(sql).run(...args) }),
-        all: () => ({ results: sqlite.prepare(sql).all(...args) }),
-        first: () => sqlite.prepare(sql).get(...args),
-      }),
-    }),
-  } as unknown as D1Database;
+  const { sqlite, DB } = localDatabase();
   const env = {
     ...guards(),
     DB,
@@ -38,7 +26,6 @@ function fixture() {
     ISSUER: issuer,
     MISE_MCP: "public",
     MCP_CLIENT_ID: "plugin",
-    MCP_JWKS_URI: issuer + "/keys",
   };
   const post = (body: unknown, extra = {}) =>
     app.request(
@@ -50,21 +37,39 @@ function fixture() {
       },
       env,
     );
-  const rpc = async (method: string, params: unknown, token = "") => {
+  const rpc = async (
+    method: string,
+    params: unknown,
+    token = "",
+    expected = 200,
+  ) => {
     const response = await post(
       { jsonrpc: "2.0", id: 1, method, params },
       token ? { Authorization: "Bearer " + token } : {},
     );
-    assert.equal(response.status, 200);
+    assert.equal(response.status, expected);
     const message = (await response.json()) as {
       result?: any;
       error?: unknown;
     };
     assert.ok(message.result, JSON.stringify(message.error));
+    if (expected === 401 || expected === 403) {
+      const challenge = response.headers.get("www-authenticate");
+      assert.equal(challenge, message.result._meta["mcp/www_authenticate"][0]);
+      assert.ok(challenge && challenge.includes(origin + metadataPath));
+      assert.match(challenge, /error_description=/);
+      assert.match(
+        challenge,
+        expected === 401
+          ? /error="invalid_token"/
+          : /error="insufficient_scope"/,
+      );
+      assert.doesNotMatch(challenge, /offline_access/);
+    }
     return message.result;
   };
-  const call = (name: string, args: unknown, token = "") =>
-    rpc("tools/call", { name, arguments: args }, token);
+  const call = (name: string, args: unknown, token = "", expected = 200) =>
+    rpc("tools/call", { name, arguments: args }, token, expected);
   return { env, sqlite, post, rpc, call };
 }
 
@@ -114,6 +119,7 @@ test("an MCP client can discover, search and resize the public recipe without wr
       id: "a791ff5f",
       multiplier: 0.5,
     });
+    assert.equal(half._meta.canCopy, undefined);
     assert.equal(half.structuredContent.recipe.ingredients[0].amount, 110);
     assert.match(half._meta.card.directions[1], /110 g/);
     const resized = await call("preview_recipe", {
@@ -191,21 +197,56 @@ test("fixed and qualitative ingredients stay unchanged, ranges and steps scale t
 test("linked MCP requires scoped access tokens, isolates cooks and preserves published revisions", async (t) => {
   const { env, sqlite, call, rpc } = fixture();
   env.MISE_MCP = "linked";
-  const { privateKey, publicKey } = generateKeyPairSync("ec", {
-    namedCurve: "P-256",
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
   });
-  t.mock.method(globalThis, "fetch", async (input: URL) => {
-    assert.equal(String(input), env.MCP_JWKS_URI);
-    return Response.json({
-      keys: [
-        { ...publicKey.export({ format: "jwk" }), kid: "local", alg: "ES256" },
-      ],
-    });
-  });
+  let checked = 0;
+  let status: () => Response = () => Response.json({ active: true });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: string, init: RequestInit) => {
+      const url = String(input);
+      if (
+        url ===
+        "https://issuer.invalid/.well-known/oauth-authorization-server/api/auth"
+      ) {
+        assert.equal(init.redirect, "manual");
+        return Response.json({
+          issuer,
+          jwks_uri: issuer + "/jwks",
+          delegated_status_endpoint: issuer + "/oauth2/status",
+        });
+      }
+      if (url === issuer + "/jwks") {
+        assert.equal(init.redirect, "manual");
+        return Response.json({
+          keys: [
+            {
+              ...publicKey.export({ format: "jwk" }),
+              kid: "local",
+              alg: "RS256",
+            },
+          ],
+        });
+      }
+      assert.equal(url, issuer + "/oauth2/status");
+      assert.equal(init.method, "POST");
+      assert.equal(init.redirect, "manual");
+      assert.equal(init.cache, "no-store");
+      assert.match(new Headers(init.headers).get("authorization")!, /^Bearer /);
+      assert.equal(
+        String(init.body),
+        new URLSearchParams({ resource: endpoint }).toString(),
+      );
+      checked++;
+      return status();
+    },
+  );
   const jwt = (overrides = {}) => {
     const now = Math.floor(Date.now() / 1000);
     const data = [
-      { typ: "at+jwt", alg: "ES256", kid: "local" },
+      { typ: "at+jwt", alg: "RS256", kid: "local" },
       {
         iss: issuer,
         sub: "cook",
@@ -223,10 +264,7 @@ test("linked MCP requires scoped access tokens, isolates cooks and preserves pub
     return (
       data +
       "." +
-      sign("sha256", Buffer.from(data), {
-        key: privateKey,
-        dsaEncoding: "ieee-p1363",
-      }).toString("base64url")
+      sign("sha256", Buffer.from(data), privateKey).toString("base64url")
     );
   };
   const token = jwt(),
@@ -237,6 +275,8 @@ test("linked MCP requires scoped access tokens, isolates cooks and preserves pub
     endpoint,
   );
   assert.equal((await rpc("tools/list", {})).tools.length, 6);
+  const preview = await call("preview_recipe", { id: "mise004" });
+  assert.equal(preview._meta.canCopy, true);
   const copy = {
     from: "public",
     id: "mise004",
@@ -251,13 +291,42 @@ test("linked MCP requires scoped access tokens, isolates cooks and preserves pub
     jwt({ aud: origin }),
     jwt({ iss: origin }),
     jwt({ client_id: "web" }),
-    jwt({ scope: "recipes.read" }),
+    jwt({ aud: [endpoint, origin] }),
+    jwt({ jti: "" }),
+    jwt({ sub: "" }),
+    jwt({ exp: Math.floor(Date.now() / 1000) + 500 }),
+    jwt({ iat: Math.floor(Date.now() / 1000) + 20 }),
+    token.slice(0, -6) + "aaaaaa",
   ]) {
-    const denied = await call("save_recipe_copy", copy, bad);
+    const denied = await call("save_recipe_copy", copy, bad, 401);
     assert.ok(denied.isError);
     assert.match(denied._meta["mcp/www_authenticate"][0], /recipes.write/);
   }
   assert.equal(sqlite.prepare("SELECT used FROM mise_usage").get()?.used, 0);
+  assert.equal(checked, 0);
+  const limited = jwt({ scope: "recipes.read" });
+  await call("save_recipe_copy", copy, limited, 403);
+  await call("search_my_recipes", {}, limited);
+  assert.equal(checked, 2);
+  status = () => Response.json({ active: false });
+  await call("search_my_recipes", {}, limited, 401);
+  assert.equal(checked, 3);
+  for (const failure of [
+    () => Response.json({ active: "true" }),
+    () => Response.json({ active: true }, { status: 503 }),
+    () => Response.redirect("https://wrong.invalid/"),
+    () => new Response("bad"),
+    () => {
+      throw new Error("timeout");
+    },
+  ]) {
+    status = failure;
+    const denied = await call("save_recipe_copy", copy, token, 503);
+    assert.ok(denied.isError);
+    assert.equal(denied._meta, undefined);
+  }
+  assert.equal(sqlite.prepare("SELECT used FROM mise_usage").get()?.used, 0);
+  status = () => Response.json({ active: true });
   const saved = await call("save_recipe_copy", copy, token);
   assert.ok(saved.structuredContent, JSON.stringify(saved));
   const { id, revision, recipe } = saved.structuredContent;
@@ -317,4 +386,30 @@ test("linked MCP requires scoped access tokens, isolates cooks and preserves pub
   assert.ok((await call("save_recipe_copy", copy, token)).isError);
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM recipes").get()?.n, 1);
   sqlite.close();
+});
+
+test("linked mode requires a dedicated client and pins discovery before using the token", async (t) => {
+  const { env, post, call } = fixture();
+  env.MISE_MCP = "linked";
+  const original = env.ISSUER;
+  env.ISSUER = origin + "/api/auth";
+  assert.equal((await post({})).status, 404);
+  env.ISSUER = original;
+  Object.assign(env, { CLIENT_ID: env.MCP_CLIENT_ID });
+  assert.equal((await post({})).status, 404);
+  Object.assign(env, { CLIENT_ID: "website" });
+  env.ISSUER = "https://other.invalid/api/auth";
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    requests.push(String(url));
+    return Response.json({
+      issuer: env.ISSUER,
+      jwks_uri: env.ISSUER + "/jwks",
+      delegated_status_endpoint: "https://wrong.invalid/status",
+    });
+  });
+  await call("search_my_recipes", {}, "test", 503);
+  assert.deepEqual(requests, [
+    "https://other.invalid/.well-known/oauth-authorization-server/api/auth",
+  ]);
 });

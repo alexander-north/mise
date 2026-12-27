@@ -14,7 +14,6 @@ type Bindings = Guards & {
   MISE_SCANS?: string;
   MISE_MCP?: string;
   MCP_CLIENT_ID?: string;
-  MCP_JWKS_URI?: string;
   DB: D1Database;
   APP_ORIGIN: string;
   ISSUER: string;
@@ -27,7 +26,11 @@ type Bindings = Guards & {
 };
 export type Env = {
   Bindings: Bindings;
-  Variables: { owner: string; name: string };
+  Variables: {
+    owner: string;
+    name: string;
+    mcpError?: { status: 401 | 403 | 503; challenge?: string };
+  };
 };
 const app = new Hono<Env>();
 app.use("*", async (c, next) => {

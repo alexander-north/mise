@@ -24,7 +24,7 @@ import {
 import { recipeCard } from "./recipe-card.ts";
 
 export const mcp = new Hono<Env>();
-const uri = "ui://mise/recipe-v1.html";
+const uri = "ui://mise/recipe-v2.html";
 const mimeType = "text/html;profile=mcp-app";
 const id = z
   .string()
@@ -102,23 +102,26 @@ async function authorized(
   run: (owner: string) => Promise<CallToolResult>,
 ) {
   return safely(async () => {
-    const owner = await account(c, scopes);
-    if (!owner)
+    const access = await account(c, scopes);
+    if ("error" in access) {
+      if (access.error === "unavailable") {
+        c.set("mcpError", { status: 503 });
+        return failure("Mise could not verify access. Try again later.");
+      }
+      const needsScope = access.error === "insufficient_scope";
+      const reason = needsScope
+        ? "Grant the requested recipe permissions to continue."
+        : "Connect your Mise account to continue.";
+      const challenge =
+        `Bearer resource_metadata="${c.env.APP_ORIGIN}${metadataPath}", ` +
+        `scope="${scopes.join(" ")}", error="${access.error}", error_description="${reason}"`;
+      c.set("mcpError", { status: needsScope ? 403 : 401, challenge });
       return {
-        ...failure(
-          "Connect your Mise account with the requested recipe permissions.",
-        ),
-        _meta: {
-          "mcp/www_authenticate": [
-            'Bearer resource_metadata="' +
-              c.env.APP_ORIGIN +
-              metadataPath +
-              '", scope="' +
-              scopes.join(" ") +
-              '"',
-          ],
-        },
+        ...failure(reason),
+        _meta: { "mcp/www_authenticate": [challenge] },
       };
+    }
+    const { owner } = access;
     if (scopes.includes(writeScope)) {
       const denied =
         (await trafficLimit(c, "MISE_WRITE")) ??
@@ -182,18 +185,20 @@ function show(
 }
 
 async function view(
-  db: D1Database,
+  c: Context<Env>,
   args: z.infer<typeof preview>,
   owner?: string,
 ) {
-  const row = await loadRecipe(db, args.id, owner);
+  const row = await loadRecipe(c.env.DB, args.id, owner);
   if (!row) return failure("Recipe unavailable.");
-  return show(
+  const previewResult = show(
     args.id,
     row.revision,
     owner !== undefined,
     prepareBatch(row.recipe, args),
   );
+  if (linked(c.env) && previewResult._meta) previewResult._meta.canCopy = true;
+  return previewResult;
 }
 
 async function save(
@@ -293,7 +298,7 @@ function createServer(c: Context<Env>) {
       ),
       inputSchema: preview,
     },
-    (args) => safely(() => view(db, args)),
+    (args) => safely(() => view(c, args)),
   );
   if (!linked(c.env)) return server;
   server.registerTool(
@@ -334,7 +339,7 @@ function createServer(c: Context<Env>) {
       ),
       inputSchema: preview,
     },
-    (args) => authorized(c, reads, (owner) => view(db, args, owner)),
+    (args) => authorized(c, reads, (owner) => view(c, args, owner)),
   );
   server.registerTool(
     "save_recipe_copy",
@@ -401,7 +406,13 @@ mcp.all(
     const server = createServer(c);
     try {
       await server.connect(transport);
-      return await transport.handleRequest(c.req.raw, { parsedBody });
+      const response = await transport.handleRequest(c.req.raw, { parsedBody });
+      // Preserve the MCP tool error for ChatGPT alongside the HTTP challenge.
+      const error = c.get("mcpError");
+      if (!error) return response;
+      const headers = new Headers(response.headers);
+      if (error.challenge) headers.set("WWW-Authenticate", error.challenge);
+      return new Response(response.body, { headers, status: error.status });
     } finally {
       await server.close();
     }

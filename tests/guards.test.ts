@@ -95,3 +95,15 @@ test("deployment requires Mise protections and refuses enabled scans", () => {
     assert.throws(() => checkConfig({ ...config, ...changes }));
   }
 });
+
+test("linked plugin discovery reaches the Worker before the SPA", () => {
+  const config = JSON.parse(readFileSync("wrangler.example.jsonc", "utf8"));
+  config.vars.MISE_MCP = "linked";
+  checkConfig(config);
+  config.assets.run_worker_first = ["/api/*", "/auth/*"];
+  assert.throws(() => checkConfig(config), /MISE_MCP/);
+  config.vars.MISE_MCP = "public";
+  checkConfig(config);
+  config.vars.MISE_MCP = "unknown";
+  assert.throws(() => checkConfig(config), /MISE_MCP/);
+});

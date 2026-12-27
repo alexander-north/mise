@@ -16,6 +16,7 @@ button{font:inherit;font-weight:600;color:var(--accent);cursor:pointer}
 button{min-width:44px;min-height:44px;padding:6px;border:1px solid var(--rule);border-radius:12px;background:none}
 button[aria-pressed=true]{color:var(--paper);background:var(--accent)}
 button:disabled{opacity:.55}
+#copy{width:100%;background:var(--accent);color:var(--paper);margin:0 0 8px}
 ul{padding:0}li{padding:8px 0;border-top:1px solid var(--rule)}
 strong{flex-shrink:0;max-width:46%;text-align:right;font-variant-numeric:tabular-nums}
 .views{display:flex;border-bottom:1px solid var(--rule);gap:16px;margin-top:6px}
@@ -30,6 +31,7 @@ p{margin:4px 0 14px}aside{margin:8px 0}#status:empty{display:none}
 <nav hidden id="batch"><b id="yield"></b><div>
 <button data-factor=".5">½×</button> <button data-factor="1">1×</button> <button data-factor="2">2×</button>
 </div></nav>
+<button id="copy" hidden>Save a private copy</button>
 <div role="status" id="status"></div>
 <div id="views" class="views" hidden>
 <button aria-controls="ingredients" aria-pressed="true">Ingredients</button>
@@ -56,6 +58,7 @@ function send(method,params,request=true){
 function finish(message){
   active=undefined;
   buttons.forEach(b=>b.disabled=false);
+  el("copy").disabled=false;
   el("status").textContent=message;
 }
 function render(result){
@@ -70,6 +73,7 @@ function render(result){
   el("title").textContent=r.title;
   el("description").textContent=r.description || "";
   el("batch").hidden=false;
+  el("copy").hidden=result._meta.canCopy!==true || data.saved;
   el("yield").textContent="Makes "+card.yield;
   buttons.forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.factor)===data.multiplier));
   el("ingredients").replaceChildren(...r.ingredients.map((i,n)=>{
@@ -87,15 +91,27 @@ function render(result){
   ]));
   finish(data.saved?"Saved privately · revision "+data.revision:"Preview · "+Number(data.multiplier.toPrecision(5))+"× original");
 }
-buttons.forEach(b=>b.onclick=()=>{
+function call(name,args){
   if(!current || active) return;
+  const saving=name==="save_recipe_copy";
   buttons.forEach(other=>other.disabled=true);
-  el("status").textContent="Adjusting…";
-  const id=active=send("tools/call",{
-    name:current.from==="public"?"preview_recipe":"preview_my_recipe",
-    arguments:{id:current.id,multiplier:Number(b.dataset.factor)}
-  });
-  setTimeout(()=>{if(active===id)finish("No response. Try again.")},15000);
+  el("copy").disabled=true;
+  el("status").textContent=saving?"Saving privately…":"Adjusting…";
+  const id=active=send("tools/call",{name,arguments:args});
+  setTimeout(()=>{
+    if(active!==id)return;
+    if(saving)el("copy").hidden=true;
+    finish(saving?"Save unconfirmed. Check My recipes before trying again.":"No response. Try again.");
+  },saving?90000:15000);
+}
+el("copy").onclick=()=>{
+  if(!current || el("copy").hidden)return;
+  const {from,id,revision,multiplier}=current;
+  call("save_recipe_copy",{from,id,revision,multiplier});
+};
+buttons.forEach(b=>b.onclick=()=>{
+  if(current)call(current.from==="public"?"preview_recipe":"preview_my_recipe",
+    {id:current.id,multiplier:Number(b.dataset.factor)});
 });
 window.addEventListener("message",e=>{
   if(e.source!==parent || e.data?.jsonrpc!=="2.0" || (origin!=="*" && e.origin!==origin))return;
@@ -106,9 +122,9 @@ window.addEventListener("message",e=>{
   }else if(msg.method==="ui/notifications/tool-result")render(msg.params);
   else if(active && msg.id===active){
     render(msg.result);
-    if(msg.result?.structuredContent){
-      const {from,id,revision,multiplier}=current;
-      send("ui/update-model-context",{structuredContent:{from,id,revision,multiplier}});
+    if(!msg.result?.isError && msg.result?.structuredContent?.recipe && current){
+      const {from,id,revision,multiplier,saved}=current;
+      send("ui/update-model-context",{structuredContent:{from,id,revision,multiplier,saved}});
     }
   }
 });

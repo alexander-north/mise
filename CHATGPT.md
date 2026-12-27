@@ -24,20 +24,64 @@ Connect a Streamable HTTP client to `http://127.0.0.1:8787/api/mcp`. Use a serve
 
 The final three rows need linked mode. A multiplier always refers to the saved batch. Alternatively, supply a target yield or one exact ingredient amount in its source unit. Fixed quantities stay fixed. The tool flags fractional whole items and preserves quantities written literally in the instructions. Changes replace the supplied top-level fields, including whole arrays, before scaling. The normal recipe validator checks allocations and size. Recipes outside the storage limits after scaling are rejected even in preview.
 
+In linked mode, **Save a private copy** on the card saves the displayed batch as a new draft. Its current multiplier and source revision travel together. The card then displays the new draft at its own original size. Ask in chat to update an existing draft. A separate website tab will see changes after reopening the draft.
+
 Run `npm test`, `npm run test:limits` and `npm run test:browser`. Tests use an SDK client, local signed tokens, a simulated key endpoint, disposable databases and a sandboxed browser host. Set `MISE_CARD_PREVIEW` to an unused HTML file path for the browser test to export an offline example. Its three batch sizes use recorded Worker responses. These checks do not exercise ChatGPT or a deployed identity provider.
+
+## Verify with XAuth locally
+
+Use a trusted local [XAuth](https://github.com/alexander-north/x-auth) checkout containing [delegated OAuth](https://github.com/alexander-north/x-auth/blob/main/DELEGATION.md), with its dependencies installed. The integration test imports that checkout's fixture and issuer code. It bundles Mise into a local Cloudflare runtime and routes outbound requests to the fixture. Both databases and identities are disposable. It requires no real credentials, callback or ChatGPT connection.
+
+```powershell
+$env:XAUTH_CHECKOUT = (Resolve-Path '../x-auth').Path
+npm run test:xauth
+npm run test:plugin
+```
+
+The test signs in through Mise's website, verifies a browser cookie cannot authorize a tool, grants read access, requests additional write permission, saves a private copy and rotates the credentials. It verifies that edits work in both directions and revocation leaves the website signed in. The package test builds and inspects both ZIP variants without uploading them.
+
+## Configure linked mode
+
+1. Use an HTTPS Mise origin, e.g. `https://cookbook.example.com`. Set the website's normal `APP_ORIGIN`, `ISSUER` including `/api/auth`, `CLIENT_ID`, `CLIENT_SECRET` and `SESSION_SECRET` in the appropriate environment. Use a separate issuer origin.
+2. The XAuth operator adds a resource to the issuer's private `DELEGATED_APIS` list, linked to this website's existing client. The example values below are synthetic.
+
+```json
+{
+  "name": "Mise",
+  "resource": "https://cookbook.example.com/api/mcp",
+  "websiteClientId": "example-website-client",
+  "permissions": {
+    "recipes.read": "Read your private recipes",
+    "recipes.write": "Save private copies and edit your drafts"
+  }
+}
+```
+
+3. In XAuth Operations → API connections, register a dedicated predefined client for the resource with both permissions and the exact callback supplied by the host. Enable renewal with explicit offline consent. Use the agreed client authentication method. Keep any client secret in the host's secure settings. The callback, credentials and live configuration stay out of the repository and issue tracker.
+4. Set `MCP_CLIENT_ID` to that new ID and `MISE_MCP` to `linked` on Mise. Keep `MISE_SCANS=disabled`. Copy the `assets.run_worker_first` routes from the example so `/.well-known/oauth-protected-resource/api/mcp` reaches the Worker. Missing or disabled `MISE_MCP` returns 404. `public` exposes only the two public tools. Return to `public` or `disabled` to remove private access.
+5. Confirm the public URL, discovered resource, authorization request, exchange and token audience all use the same exact HTTPS URI ending in `/api/mcp`.
 
 ## Access and data
 
-- Missing or disabled `MISE_MCP` returns 404. `public` exposes only search and preview of visible snapshots and the bundled example. No model key, photo upload, or hosted extraction is involved.
-- `linked` additionally requires HTTPS `APP_ORIGIN`, `ISSUER`, trusted `MCP_JWKS_URI` and a separate registered `MCP_CLIENT_ID`. Route `/.well-known/oauth-protected-resource/api/mcp` to the Worker as in the example configuration. The existing website continues to use its own client and cookie.
-- **Provider work remains.** The local x-auth implementation currently offers identity scopes only. Before enabling linked mode, arrange [OAuth 2.1 with PKCE and resource binding](https://developers.openai.com/plugins/build/auth) for a dedicated client. Require explicit consent, discovery, the registered OpenAI callback and an RFC 9068 access token with the same issuer and user subject as the website. The audience must include the canonical HTTPS MCP endpoint. Verify that linking, expiry and revocation work with two real test accounts.
-- Private reads require `recipes.read`. Copies and edits require both `recipes.read` and `recipes.write`. Only the token determines ownership. Recipe results include the document, including any source URL, in model-visible content. The card makes no external requests. Neither the linked account identifier nor credentials are included in tool results.
-- Every envelope uses the read pool. Writes also consume the write, account and daily quotas. Publishing, deletion, profile changes and photo extraction are unavailable. Updates require the current revision. A copy is an independent insertion. After a lost response, check the library before trying again to avoid duplicates.
+Mise pins OAuth discovery, JWKS and the status endpoint to the website's configured XAuth issuer. It validates RS256 JWT access tokens with a maximum lifetime of five minutes, the exact audience, dedicated client and the website's issuer/subject pair. Every private call requires a fresh positive grant check before database access. The Worker sends only the bearer credential and resource to XAuth for that check. It rejects redirects and fails closed on outages. Invalid credentials produce a 401 challenge, missing permission a 403 challenge, and status outages a 503. The tool result also carries the [ChatGPT authentication challenge](https://developers.openai.com/plugins/build/auth).
 
-## From prototype to directory
+Private reads need `recipes.read`. Copies and edits need both `recipes.read` and `recipes.write`. The host requests `offline_access` for renewal and handles refresh token rotation. This grants no recipe permissions. Website logout alone leaves approved offline access intact. Revoke the connection in XAuth under My account → API connections.
 
-1. First test public mode on an approved HTTPS staging deployment with its own database and limits. Set the app domain for the UI and confirm the real host accepts the card, shows both views, and carries a button selection into the next prompt. Measure Worker CPU and shared-IP throttling. No external deployment is needed for the local tests.
-2. The draft in `plugins/mise` targets the existing Mise hostname. Confirm the endpoint is actually enabled before using that URL. Complete the verified publisher, listing category, support, privacy, terms, icon and review materials. Include realistic prompts and expected results.
-3. For public-only mode, run `./scripts/package-public-plugin.ps1 -Destination ../Mise-public-draft.zip` in PowerShell with a new output path outside the source tree. The [portable MCP schema](https://agent-plugins.org/schemas/1.0.0/mcp.schema.json) rejects per-server extensions. The script adds the [OpenAI authentication declaration](https://developers.openai.com/plugins/deploy/submission) to the ZIP only. Include any new listing assets in the packaging script before submission.
-4. For private tools, change the package to advertise write support and [mixed authentication](https://developers.openai.com/plugins/build/plugins) with the verified authorize and token URLs, provided client ID and required scopes. Keep secrets out of the ZIP. Test denied consent, stale edits, cross-account access and unchanged public snapshots in ChatGPT.
-5. After approval to submit, upload the ZIP, verify the domain, check the discovered tools and annotations, resolve review findings and request review. Publication is a separate action after approval.
+Search results and recipe documents, including any source URL, enter the conversation. The card makes no external requests. Account identifiers and credentials stay out of tool results. Every MCP request uses the read pool. Writes also consume the write, account and daily quotas. Updates require the current revision. Copies are independent insertions. Check the library after a lost response before retrying a copy. Publishing, deletion, profile changes and photo extraction stay outside MCP.
+
+## Build a plugin ZIP
+
+Use PowerShell 7 and new output paths. These commands only create files locally. The default origin is the Mise hostname in `plugins/mise`. Override it for a separate staging installation.
+
+```powershell
+./scripts/package-plugin.ps1 -Destination ../Mise-public.zip
+./scripts/package-plugin.ps1 -Destination ../Mise-linked.zip -AppOrigin https://cookbook.example.com -Issuer https://auth.example.com/api/auth -ClientId example-assistant -TokenAuthMethod none
+```
+
+The [portable MCP schema](https://agent-plugins.org/schemas/1.0.0/mcp.schema.json) excludes per-server extensions. The script adds the [OpenAI authentication declaration](https://developers.openai.com/plugins/build/plugins) when building the ZIP. Both variants include the existing Mise mark. The linked package uses mixed authentication with read and offline access as base scopes. Writes request additional consent. The script accepts `none`, `client_secret_basic` or `client_secret_post`. Match the actual registration. Never pass a secret as the client ID.
+
+## Before publication
+
+- On an approved HTTPS environment, verify anonymous search, the card, interactive scaling, declined consent, a separate account, concurrent edits and unchanged published snapshots. Confirm ChatGPT requests the intended scopes, renews after five minutes, and stops accessing private data immediately after withdrawal. Check Worker CPU and shared-IP throttling under real host traffic.
+- Review the five positive and three negative cases in `plugins/linked-review.json` and record a walkthrough in the real host. Complete the verified publisher, category, support, privacy and terms URLs and reviewer access. The public-only ZIP omits the private workflow review cases.
+- Follow the [submission guide](https://developers.openai.com/plugins/deploy/submission) for domain verification, review and separate publication. Recheck the exact callback for each environment. Keep private credentials in the secure dashboard only.

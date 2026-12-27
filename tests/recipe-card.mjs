@@ -64,6 +64,8 @@ export async function checkRecipeCard(browser) {
     await page.setContent(html);
     const frame = page.frameLocator("iframe");
     await frame.getByText("220 g", { exact: true }).first().waitFor();
+    const copy = frame.getByRole("button", { name: "Save a private copy" });
+    assert.equal(await copy.count(), 0);
     await frame.getByRole("button", { name: "½×" }).click();
     await page.locator('body[data-multiplier="0.5"]').waitFor();
     assert.match(await frame.locator("li").first().innerText(), /110 g/);
@@ -72,7 +74,7 @@ export async function checkRecipeCard(browser) {
         .locator("body")
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
     );
-    await frame.getByRole("button", {name: /Method/}).click();
+    await frame.getByRole("button", { name: /Method/ }).click();
     assert.match(
       await frame.locator("section").innerText(),
       /110 g dry rice noodles/,
@@ -85,6 +87,54 @@ export async function checkRecipeCard(browser) {
     );
     if (process.env.MISE_CARD_PREVIEW)
       writeFileSync(process.env.MISE_CARD_PREVIEW, html);
+    // Simulate a linked host. Never send a token into the sandbox.
+    await page.evaluate(() => {
+      window.addEventListener("message", (event) => {
+        if (event.data?.params?.name === "save_recipe_copy") {
+          document.body.dataset.copy = JSON.stringify(
+            event.data.params.arguments,
+          );
+          document.body.dataset.request = event.data.id;
+        }
+      });
+      send({
+        method: "ui/notifications/tool-result",
+        params: {
+          ...results[0.5],
+          _meta: { ...results[0.5]._meta, canCopy: true },
+        },
+      });
+    });
+    await copy.click();
+    await page.locator("body[data-copy]").waitFor();
+    assert.equal(await copy.isDisabled(), true);
+    assert.deepEqual(
+      JSON.parse(await page.locator("body").getAttribute("data-copy")),
+      {
+        id: "mise004",
+        from: "public",
+        multiplier: 0.5,
+        revision: 1,
+      },
+    );
+    await page.evaluate(() => {
+      send({
+        id: Number(document.body.dataset.request),
+        result: {
+          ...results[0.5],
+          structuredContent: {
+            ...results[0.5].structuredContent,
+            from: "draft",
+            id: "copy00001",
+            saved: true,
+            multiplier: 1,
+          },
+        },
+      });
+    });
+    await frame.getByText(/Saved privately/).waitFor();
+    assert.equal(await copy.count(), 0);
+    assert.match(await frame.locator("li").first().innerText(), /110 g/);
     console.log(
       "MCP Apps recipe card, batch changes and model context passed at 320 px",
     );

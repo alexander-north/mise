@@ -27,6 +27,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:limits
+      - run: npm run test:plugin
       - run: npx --no-install wrangler deploy --dry-run --config wrangler.example.jsonc
       - run: npx --no-install wrangler d1 migrations apply DB --local --config wrangler.example.jsonc
   browser:

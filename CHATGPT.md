@@ -63,7 +63,7 @@ The test signs in through Mise's website, verifies a browser cookie cannot autho
 
 ## Access and data
 
-Deploy XAuth's account classification before setting `MCP_DIRECTORY_CLIENT_ID`. Once configured, every active delegation status response must identify a `user` or `reviewer`. The issuer's reserved reviewer subject format, the reviewer status and the directory client must all match. With only the original client configured, Mise can still use the earlier issuer for ordinary accounts. It never accepts a reviewer through that client.
+Before enabling or upgrading linked mode, verify that XAuth returns `account_type` on every active delegation status response. Ordinary accounts require `user` even when only `MCP_CLIENT_ID` is configured. Sample accounts require `reviewer`, a subject matching `^reviewer_[a-f0-9]{32}$` and the exact `MCP_DIRECTORY_CLIENT_ID`. Mise rejects missing, unknown or mismatched types. Public search and preview need no issuer.
 
 Reviewers see the same public catalogue, previews and copy sources as any cook. Their shared sample account has its own drafts and quota under the verified issuer and subject. Use only sample data in that account. The reviewer sign-in issues no website session. Keep account setup and private review instructions out of the plugin archive.
 

@@ -135,8 +135,6 @@ export async function account(
     };
     if (status?.active === false) return invalid;
     if (status?.active !== true) return { error: "unavailable" };
-    // Older issuers omit the type. Only the original, single-client setup
-    // may accept such a response, and never for a reserved sample subject.
     if (claims.sub.startsWith("reviewer_")) {
       if (
         !/^reviewer_[a-f0-9]{32}$/.test(claims.sub) ||
@@ -144,10 +142,7 @@ export async function account(
         status.account_type !== "reviewer"
       )
         return invalid;
-    } else if (
-      status.account_type !== "user" &&
-      (env.MCP_DIRECTORY_CLIENT_ID || status.account_type !== undefined)
-    ) {
+    } else if (status.account_type !== "user") {
       return invalid;
     }
     const granted = new Set(claims.scope.split(" "));

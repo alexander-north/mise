@@ -30,7 +30,7 @@ Run `npm test`, `npm run test:limits` and `npm run test:browser`. Tests use an S
 
 ## Verify with XAuth locally
 
-Use a trusted local [XAuth](https://github.com/alexander-north/x-auth) checkout containing [delegated OAuth](https://github.com/alexander-north/x-auth/blob/main/DELEGATION.md), with its dependencies installed. The integration test imports that checkout's fixture and issuer code. It bundles Mise into a local Cloudflare runtime and routes outbound requests to the fixture. Both databases and identities are disposable. It requires no real credentials, callback or ChatGPT connection.
+Use a trusted local [XAuth](https://github.com/alexander-north/x-auth) checkout with delegated OAuth and sample reviewer support, with its dependencies installed. The integration test imports that checkout's fixture and issuer code. It bundles Mise into a local Cloudflare runtime and routes outbound requests to the fixture. Both databases and identities are disposable. It requires no real credentials, callback or ChatGPT connection.
 
 ```powershell
 $env:XAUTH_CHECKOUT = (Resolve-Path '../x-auth').Path
@@ -62,6 +62,10 @@ The test signs in through Mise's website, verifies a browser cookie cannot autho
 5. Confirm the public URL, discovered resource, authorization request, exchange and token audience all use the same exact HTTPS URI ending in `/api/mcp`.
 
 ## Access and data
+
+Deploy XAuth's account classification before setting `MCP_DIRECTORY_CLIENT_ID`. Once configured, every active delegation status response must identify a `user` or `reviewer`. The issuer's reserved reviewer subject format, the reviewer status and the directory client must all match. With only the original client configured, Mise can still use the earlier issuer for ordinary accounts. It never accepts a reviewer through that client.
+
+Reviewers see the same public catalogue, previews and copy sources as any cook. Their shared sample account has its own drafts and quota under the verified issuer and subject. Use only sample data in that account. The reviewer sign-in issues no website session. Keep account setup and private review instructions out of the plugin archive.
 
 Mise pins OAuth discovery, JWKS and the status endpoint to the website's configured XAuth issuer. It validates RS256 JWT access tokens with a maximum lifetime of five minutes, the exact audience, dedicated client and the website's issuer/subject pair. Every private call requires a fresh positive grant check before database access. The Worker sends only the bearer credential and resource to XAuth for that check. It rejects redirects and fails closed on outages. Invalid credentials produce a 401 challenge, missing permission a 403 challenge, and status outages a 503. The tool result also carries the [ChatGPT authentication challenge](https://developers.openai.com/plugins/build/auth).
 

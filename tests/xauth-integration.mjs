@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import * as oauth from "oauth4webapi";
 import { readdirSync, readFileSync } from "node:fs";
@@ -86,7 +87,6 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
   const load = (path) => import(pathToFileURL(resolve(root, path)).href);
   const { fixture, env, ORIGIN } = await load("test/fixture.mjs");
   const { default: issuer } = await load("src/index.ts");
-  const { grantAccess } = await load("src/admission.ts");
   const { db, user, headers, endpoint } = await fixture(t);
 
   const config = { ...env, DB: db, ADMIN_USER_ID: user.id };
@@ -114,9 +114,8 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
     action: "create",
     name: "Website",
     origin,
-    model: "private",
+    model: "public",
   });
-  await grantAccess(db, site.client_id, user.id);
   config.DELEGATED_APIS = [
     {
       name: "Cookbook",
@@ -137,6 +136,16 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
     method: "none",
     offline: "1",
   });
+  const directoryRedirect = "https://client.example.org/directory";
+  const directory = await admin({
+    action: "delegate",
+    name: "Directory",
+    resource,
+    redirect: directoryRedirect,
+    scope: both,
+    method: "none",
+    offline: "1",
+  });
   const bindings = {
     APP_ORIGIN: origin,
     ISSUER: endpoint,
@@ -145,6 +154,7 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
     SESSION_SECRET: randomBytes(32).toString("base64url"),
     MISE_MCP: "linked",
     MCP_CLIENT_ID: client.client_id,
+    MCP_DIRECTORY_CLIENT_ID: directory.client_id,
   };
   // In-process routing only. No network or deployed credentials.
   const request = await cookbook(t, bindings, send);
@@ -195,12 +205,12 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
     .map((v) => v.split(";")[0])
     .join("; ");
   const web = (path) => request(path, { headers: { cookie } });
-  const exchange = async (fields) => {
+  const exchange = async (fields, registration = client) => {
     const response = await send(metadata.token_endpoint, {
       method: "POST",
       body: new URLSearchParams({
         ...fields,
-        client_id: client.client_id,
+        client_id: registration.client_id,
         resource,
       }),
     });
@@ -209,31 +219,44 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
     assert.ok(tokens.access_token && tokens.refresh_token);
     return tokens;
   };
-  async function connect(scopes) {
+  async function connect(scopes, sample = false) {
+    const registration = sample ? directory : client;
+    const callback = sample ? directoryRedirect : redirect;
     const verifier = oauth.generateRandomCodeVerifier();
     const state = oauth.generateRandomState();
     const params = new URLSearchParams({
-      client_id: client.client_id,
+      client_id: registration.client_id,
       resource,
-      redirect_uri: redirect,
+      redirect_uri: callback,
       scope: scopes + " offline_access",
       state,
       response_type: "code",
       code_challenge: await oauth.calculatePKCECodeChallenge(verifier),
       code_challenge_method: "S256",
     });
-    const url = await approve(metadata.authorization_endpoint + "?" + params);
-    assert.equal(url.origin + url.pathname, redirect);
+    const url = await (sample ? approveSample : approve)(
+      metadata.authorization_endpoint + "?" + params,
+    );
+    assert.equal(url.origin + url.pathname, callback);
     assert.equal(url.searchParams.get("iss"), endpoint);
     assert.equal(url.searchParams.get("state"), state);
-    return exchange({
-      grant_type: "authorization_code",
-      code: url.searchParams.get("code"),
-      code_verifier: verifier,
-      redirect_uri: redirect,
-    });
+    return exchange(
+      {
+        grant_type: "authorization_code",
+        code: url.searchParams.get("code"),
+        code_verifier: verifier,
+        redirect_uri: callback,
+      },
+      registration,
+    );
   }
-  const call = async (tokens, name, args = {}, expected = 200) => {
+  const call = async (
+    tokens,
+    name,
+    args = {},
+    expected = 200,
+    toolError = false,
+  ) => {
     const response = await request("/api/mcp", {
       method: "POST",
       headers: {
@@ -252,7 +275,7 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
     });
     assert.equal(response.status, expected, name);
     const { result } = await response.json();
-    assert.equal(!!result.isError, expected !== 200);
+    assert.equal(!!result.isError, toolError || expected !== 200, name);
     if (expected === 401 || expected === 403) {
       assert.equal(
         response.headers.get("www-authenticate"),
@@ -337,6 +360,88 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
   const reopened = await call(renewed, "preview_my_recipe", { id: saved.id });
   assert.equal(reopened.recipe.title, "Edited on the website");
   assert.equal(reopened.revision, 3);
+
+  // Rehearse a fresh directory login and the review sequence alongside the
+  // signed-in cook. Use the issuer's own password implementation and fixture.
+  const requireIssuer = createRequire(resolve(root, "package.json"));
+  const { hashPassword } = await import(
+    pathToFileURL(requireIssuer.resolve("better-auth/crypto")).href
+  );
+  const password = randomBytes(32).toString("base64url");
+  const username = "sample";
+  config.INTERACTIVE = { limit: async () => ({ success: true }) };
+  config.REVIEWER_ACCESS = JSON.stringify({
+    subject: "reviewer_" + randomBytes(16).toString("hex"),
+    username,
+    passwordHash: await hashPassword(password),
+    clientId: directory.client_id,
+    websiteClientId: site.client_id,
+    resource,
+    redirectUri: directoryRedirect,
+    scopes: [read, "recipes.write", "offline_access"],
+  });
+  async function approveSample(url) {
+    const start = await send(url);
+    const location = new URL(start.headers.get("location"), ORIGIN);
+    const page = await (await send(location)).text();
+    assert.ok(page.includes("Use the sample reviewer account"), "sample login offered");
+    const review = new URL("/review" + location.search, ORIGIN);
+    const form = await (await send(review)).text();
+    const proof = form.match(/data-proof="([^"]+)"/)?.[1];
+    assert.ok(proof);
+    const result = await send(review, {
+      method: "POST",
+      headers: {
+        origin: ORIGIN,
+        "Content-Type": "application/json",
+        "X-Auth-Consent": proof,
+      },
+      body: JSON.stringify({ username, password, accept: true }),
+    });
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.has("set-cookie"), false);
+    return new URL((await result.json()).url);
+  }
+  const sampleRead = await connect(read, true);
+  assert.deepEqual((await call(sampleRead, "search_my_recipes")).cards, []);
+  await call(sampleRead, "save_recipe_copy", copy, 403);
+  const sample = await connect(both, true);
+  await call(sampleRead, "search_my_recipes", {}, 401);
+  await call(sample, "preview_my_recipe", { id: saved.id }, 200, true);
+  await call(sample, "update_recipe", { ...edit, revision: 3 }, 200, true);
+  const sampleDraft = await call(sample, "save_recipe_copy", copy);
+  assert.notEqual(sampleDraft.id, saved.id);
+  assert.equal(sampleDraft.recipe.ingredients[0].amount, 110);
+  await call(renewed, "preview_my_recipe", { id: sampleDraft.id }, 200, true);
+  const rotated = await exchange(
+    { grant_type: "refresh_token", refresh_token: sample.refresh_token },
+    directory,
+  );
+  const results = await call(rotated, "search_my_recipes", {
+    query: "Review noodles",
+  });
+  assert.deepEqual(
+    results.cards.map((c) => c.id),
+    [sampleDraft.id],
+  );
+  const preview = await call(rotated, "preview_my_recipe", {
+    id: sampleDraft.id,
+    multiplier: 2,
+  });
+  assert.equal(preview.recipe.ingredients[0].amount, 220);
+  const renamed = await call(rotated, "update_recipe", {
+    ...edit,
+    id: sampleDraft.id,
+  });
+  assert.equal(renamed.recipe.title, "Review supper");
+  assert.equal(renamed.recipe.ingredients[0].amount, 110);
+  assert.equal(renamed.revision, 2);
+  delete config.REVIEWER_ACCESS;
+  await call(rotated, "search_my_recipes", {}, 401);
+  assert.equal(
+    (await call(renewed, "preview_my_recipe", { id: saved.id })).revision,
+    3,
+  );
   const { session, connections } = await (
     await send("/account/connections", {
       headers: { ...headers, "X-XAuth": "1" },

@@ -103,7 +103,8 @@ export async function account(
       signal: AbortSignal.timeout(5000),
     }).catch(() => undefined);
     if (
-      !claims?.sub ||
+      typeof claims?.sub !== "string" ||
+      !claims.sub ||
       !claims.jti ||
       claims.aud !== resource ||
       typeof claims.client_id !== "string" ||
@@ -128,9 +129,27 @@ export async function account(
       body: new URLSearchParams({ resource }),
     });
     if (!response.ok || response.redirected) return { error: "unavailable" };
-    const status = (await response.json()) as { active?: unknown };
+    const status = (await response.json()) as {
+      active?: unknown;
+      account_type?: unknown;
+    };
     if (status?.active === false) return invalid;
     if (status?.active !== true) return { error: "unavailable" };
+    // Older issuers omit the type. Only the original, single-client setup
+    // may accept such a response, and never for a reserved sample subject.
+    if (claims.sub.startsWith("reviewer_")) {
+      if (
+        !/^reviewer_[a-f0-9]{32}$/.test(claims.sub) ||
+        claims.client_id !== env.MCP_DIRECTORY_CLIENT_ID ||
+        status.account_type !== "reviewer"
+      )
+        return invalid;
+    } else if (
+      status.account_type !== "user" &&
+      (env.MCP_DIRECTORY_CLIENT_ID || status.account_type !== undefined)
+    ) {
+      return invalid;
+    }
     const granted = new Set(claims.scope.split(" "));
     if (!scopes.every((s) => granted.has(s)))
       return { error: "insufficient_scope" };

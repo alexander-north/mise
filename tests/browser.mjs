@@ -1,5 +1,6 @@
 // Offline browser QA with the built UI, real Worker handlers, local test identities and in-memory SQLite.
 import { chromium } from "playwright";
+import { checkRecipeCard } from "./recipe-card.mjs";
 import { guards } from "./guards.fixture.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -51,6 +52,7 @@ const codec = createCookieCodec(env.SESSION_SECRET, [
 ]);
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
+  await checkRecipeCard(b);
   const p = await b.newPage({
     viewport: { width: 360, height: 780 },
     isMobile: true,

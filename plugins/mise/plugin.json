@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mise",
+  "version": "0.1.0",
+  "description": "Find public Mise recipes and adjust the batch by yield, multiplier or an ingredient on hand.",
+  "repository": "https://github.com/alexander-north/mise",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Mise",
+        "shortDescription": "Find and scale recipes",
+        "longDescription": "Search public Mise recipes and adjust the ingredients and cooking steps to fit your batch. Choose a multiplier, a target yield or a measured ingredient you have on hand. Previews leave the original recipe unchanged. Check quantities written directly into instructions before cooking.",
+        "capabilities": ["Read"],
+        "websiteURL": "https://mise.northstarsoftware.com",
+        "defaultPrompt": [
+          "Find the caramelized Pad Thai in Mise and show me a half batch.",
+          "Scale Mise's Pad Thai to use 115 g of dry rice noodles."
+        ],
+        "brandColor": "#974220"
+      }
+    }
+  }
+}

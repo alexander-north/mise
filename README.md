@@ -4,6 +4,8 @@ A mobile cookbook, recipe editor and kitchen print view. The Mise wordmark retur
 
 Mise is open source under the [MIT license](LICENSE). Outside contributions are currently paused.
 
+The [ChatGPT plugin prototype](CHATGPT.md) adds an optional MCP server and a recipe card inside chat. It is disabled by default and independent of hosted imports.
+
 ## Interface conventions
 
 - Keep the site free of modal dialogs. Use inline controls for adjustments and separate pages for creation, editing and import. Check 320 px phones, short landscape screens, touch targets and keyboard focus around the fixed cooking footer.

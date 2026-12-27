@@ -9,6 +9,8 @@
     "com.openai": {
       "interface": {
         "displayName": "Mise",
+        "developerName": "North Star Software",
+        "category": "Productivity",
         "shortDescription": "Find and scale recipes",
         "longDescription": "Search public Mise recipes and adjust the ingredients and cooking steps to fit your batch. Choose a multiplier, a target yield or a measured ingredient you have on hand. Previews leave the original recipe unchanged. Check quantities written directly into instructions before cooking.",
         "capabilities": ["Read"],

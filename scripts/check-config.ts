@@ -24,6 +24,14 @@ export function checkConfig(config: Config) {
   const mode = config.vars?.MISE_MCP ?? "disabled";
   const routes = config.assets?.run_worker_first;
   if (
+    config.vars?.OPENAI_APPS_CHALLENGE &&
+    (/\s/.test(config.vars.OPENAI_APPS_CHALLENGE) ||
+      (routes !== true &&
+        (!Array.isArray(routes) ||
+          !routes.includes("/.well-known/openai-apps-challenge"))))
+  )
+    throw Error("Check the exact OpenAI challenge and its Worker route.");
+  if (
     !["disabled", "public", "linked"].includes(mode) ||
     (mode !== "disabled" &&
       routes !== true &&

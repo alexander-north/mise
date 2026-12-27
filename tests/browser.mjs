@@ -102,11 +102,14 @@ try {
         body: await response.text(),
         contentType: "application/json",
       });
+    } else if (["/support", "/privacy", "/terms"].includes(url.pathname)) {
+      await route.fulfill({ path: "dist" + url.pathname + ".html" });
     } else
       await route.fulfill({
         path:
           "dist" +
-          (url.pathname.startsWith("/assets/") || url.pathname === "/caret.svg"
+          (url.pathname.startsWith("/assets/") ||
+          ["/caret.svg", "/mark.svg", "/notebook.css"].includes(url.pathname)
             ? url.pathname
             : "/index.html"),
       });
@@ -128,6 +131,22 @@ try {
   const title = () =>
     p.getByLabel("Recipe title", { exact: true }).inputValue();
   const imported = () => p.getByLabel("Recipe JSON").inputValue();
+  await p.setViewportSize({ width: 320, height: 720 });
+  for (const [link, heading] of [
+    ["Support", "Mise support"],
+    ["Privacy", "Privacy at Mise"],
+    ["Terms", "Terms of use"],
+  ]) {
+    await p.goto(origin);
+    await p
+      .getByRole("navigation", { name: "About Mise" })
+      .getByRole("link", { name: link })
+      .click();
+    await p.getByRole("heading", { name: heading, exact: true }).waitFor();
+    await p.getByText("North Star Software", { exact: true }).waitFor();
+    await width();
+  }
+  await p.setViewportSize({ width: 360, height: 780 });
   await p.goto(origin + "/new");
   await fill("Recipe title", "Unsaved recipe");
   await p.reload();

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Privacy at Mise · Mise</title>
+    <link rel="stylesheet" href="/notebook.css" />
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body>
+    <header>
+      <a href="/"><img src="/mark.svg" width="34" height="34" alt="" />Mise</a
+      ><span>North Star Software</span>
+    </header>
+    <main>
+      <h1>Privacy at Mise</h1>
+      <p>
+        North Star Software runs mise.northstarsoftware.com and the Mise plugin.
+        You can search and scale public recipes without signing in.
+      </p>
+      <h2>What comes from ChatGPT</h2>
+      <p>
+        When ChatGPT calls Mise, it sends tool inputs such as search words,
+        recipe identifiers, batch sizes and edits. Private requests also carry
+        an access token. We verify the token and current permission with North
+        Star Accounts and use your account identifier to find your drafts.
+      </p>
+      <p>
+        Results go back to ChatGPT. They can include recipe text, source links,
+        author bylines, draft identifiers and revisions. The card can also tell
+        the conversation which batch you selected. Previewing a recipe creates
+        no saved copy. Ask for a copy or an edit to store a change.
+      </p>
+      <h2>What we keep</h2>
+      <p>
+        Mise stores saved drafts, any published version, display names,
+        favorites and unit preferences in Cloudflare’s database. They stay there
+        until changed or removed. Taking a recipe private hides its published
+        version. Deleting the recipe removes the draft, its published version
+        and related favorites and unit choices from the active database.
+        Independent copies and past chat messages remain separate.
+      </p>
+      <p>
+        Cloudflare hosts the service and processes network requests. We use
+        network addresses for minute-based traffic limits. To limit writes we
+        retain the latest usage day and count per writer until replaced or
+        removed. Search terms and preview inputs are processed for the request
+        and are not saved as a search history. Operational warnings record
+        traffic limits and usage thresholds.
+      </p>
+      <h2>Website and account data</h2>
+      <p>
+        North Star Accounts handles sign-in and permission records under its
+        <a href="https://auth.northstarsoftware.com/privacy"
+          >account privacy notice</a
+        >. Mise uses a session cookie for sign-in, tab storage for unfinished
+        work and cooking progress, and browser storage for unit choices. Clear
+        site data to remove local copies. Closing a tab can discard unsaved
+        work.
+      </p>
+      <p>
+        Publishing on the website makes the published recipe and byline
+        available to other readers. A later draft edit stays private until you
+        publish again. The plugin has no tools to publish or delete recipes.
+      </p>
+      <h2>Your controls</h2>
+      <p>
+        Manage your recipes on the <a href="/?view=mine">website</a>. Take a
+        public recipe private before deleting it. Revoke the plugin under API
+        connections in
+        <a href="https://auth.northstarsoftware.com/account"
+          >North Star Accounts</a
+        >. If you allow automatic renewal, it can continue after sign-out for up
+        to 90 days and expires after 30 days without renewal. Revoking access
+        leaves your recipes intact.
+      </p>
+      <p>
+        Manage chat data separately in ChatGPT. To request access, correction or
+        deletion of data held by Mise, email
+        <a href="mailto:alexander@northstarsoftware.com"
+          >alexander@northstarsoftware.com</a
+        >. Please leave private recipe text and login details out of the
+        message.
+      </p>
+    </main>
+    <footer>
+      <a href="/">Recipes</a><a href="/support">Support</a
+      ><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+    </footer>
+  </body>
+</html>

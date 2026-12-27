@@ -75,6 +75,11 @@ export function Home({ session }: { session: Session }) {
       ) : (
         <Shelf key={view} view={view} author={author} />
       )}
+      <nav className="mise-info" aria-label="About Mise">
+        <a href="/support">Support</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+      </nav>
     </main>
   );
 }

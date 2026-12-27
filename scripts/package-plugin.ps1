@@ -6,6 +6,8 @@ param(
     [Parameter(Mandatory,ParameterSetName='Linked')][ValidatePattern('^[A-Za-z0-9._-]+$')][string]$ClientId,
     [Parameter(Mandatory,ParameterSetName='Linked')]
     [ValidateSet('none','client_secret_basic','client_secret_post')][string]$TokenAuthMethod,
+    [Parameter(ParameterSetName='Linked')][string]$DemoRecordingUrl,
+    [ValidateNotNullOrEmpty()][string]$Category,
     [string]$AppOrigin
 )
 $ErrorActionPreference = 'Stop'
@@ -26,6 +28,11 @@ if ($AppOrigin) {
     $mcp.mcpServers.mise.url = "$AppOrigin/api/mcp"
 }
 Assert-HttpsOrigin $listing.websiteURL
+if ($Category) { $listing.category = $Category }
+foreach ($key in 'supportURL','privacyPolicyURL','termsOfServiceURL') {
+    $page = @{supportURL='support';privacyPolicyURL='privacy';termsOfServiceURL='terms'}[$key]
+    $listing | Add-Member -NotePropertyName $key -NotePropertyValue ($listing.websiteURL + '/' + $page)
+}
 if ($mcp.mcpServers.mise.url -cne ($listing.websiteURL + '/api/mcp')) { throw 'Unexpected MCP URL.' }
 $listing | Add-Member -NotePropertyName logo -NotePropertyValue './assets/mark.svg'
 $listing | Add-Member -NotePropertyName composerIcon -NotePropertyValue './assets/mark.svg'
@@ -48,12 +55,19 @@ if ($PSCmdlet.ParameterSetName -eq 'Linked') {
     }
     $manifest.description = 'Find and scale Mise recipes, save private copies and edit drafts.'
     $listing.shortDescription = 'Scale and save recipes'
-    $listing.longDescription += ' Connect your account to find your own recipes, save private copies and update drafts. Publishing and deletion stay on the website.'
+    $listing.longDescription = 'Cooking for two or using up the last of your noodles? Find public recipes in Mise and scale the ingredients and method together. Choose a batch size, a target yield or the amount of a measured ingredient you have. Preview changes on the recipe card. Connect your North Star account to find private recipes, save a scaled copy or edit a draft. Publishing and deletion stay on the website. Check fixed amounts and quantities written directly into the steps before cooking.'
     $listing.defaultPrompt += 'Save a private half-batch copy of the public Caramelized Pad Thai in Mise.'
     $listing.capabilities = @('Read','Write')
     $review = Get-Content -LiteralPath (Join-Path $source '../linked-review.json') -Raw -Encoding utf8 | ConvertFrom-Json
+    if ($DemoRecordingUrl) {
+        $recording = [uri]$DemoRecordingUrl
+        if (!$recording.IsAbsoluteUri -or $recording.Scheme -ne 'https' -or $recording.UserInfo) {
+            throw 'Use a reviewer-accessible HTTPS recording URL without embedded credentials.'
+        }
+        $review | Add-Member -NotePropertyName demo_recording_url -NotePropertyValue $DemoRecordingUrl
+    }
     $openai | Add-Member -NotePropertyName review -NotePropertyValue $review
-    $openai | Add-Member -NotePropertyName publication -NotePropertyValue @{release_notes = $manifest.description}
+    $openai | Add-Member -NotePropertyName publication -NotePropertyValue @{release_notes = "Mise $($manifest.version) introduces public recipe search, interactive batch previews, private recipe search, saving scaled copies and editing drafts. Publication and deletion remain on the Mise website."}
 }
 # OpenAI requires auth on the wire. The portable 1.0.0 schema excludes server extensions.
 $mcp.mcpServers.mise | Add-Member -NotePropertyName extensions -NotePropertyValue @{

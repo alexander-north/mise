@@ -311,6 +311,35 @@ test("linked MCP requires scoped access tokens, isolates cooks and preserves pub
   status = () => Response.json({ active: false });
   await call("search_my_recipes", {}, limited, 401);
   assert.equal(checked, 3);
+  // A separate directory callback has its own client and still requires a live grant.
+  const directory = jwt({ client_id: "directory", scope: "recipes.read" });
+  const subject = "reviewer_" + "a".repeat(32);
+  const reviewer = jwt({ client_id: "directory", sub: subject });
+  await call("search_my_recipes", {}, directory, 401);
+  status = () => Response.json({ active: true });
+  await call("search_my_recipes", {}, jwt({ sub: subject }), 401);
+  Object.assign(env, { MCP_DIRECTORY_CLIENT_ID: "directory" });
+  await call("search_my_recipes", {}, directory, 401);
+  await call("search_my_recipes", {}, reviewer, 401);
+  status = () => Response.json({ active: true, account_type: "unknown" });
+  await call("search_my_recipes", {}, directory, 401);
+  status = () => Response.json({ active: true, account_type: "reviewer" });
+  await call("search_my_recipes", {}, reviewer);
+  await call("search_my_recipes", {}, directory, 401);
+  await call("search_my_recipes", {}, jwt({ sub: subject }), 401);
+  await call(
+    "search_my_recipes",
+    {},
+    jwt({ client_id: "directory", sub: "reviewer_invalid" }),
+    401,
+  );
+  status = () => Response.json({ active: true, account_type: "user" });
+  await call("save_recipe_copy", copy, reviewer, 401);
+  await call("search_my_recipes", {}, directory);
+  await call("search_my_recipes", {}, limited);
+  await call("save_recipe_copy", copy, directory, 403);
+  await call("search_my_recipes", {}, jwt({ client_id: "unregistered" }), 401);
+  await call("search_my_recipes", {}, jwt({ client_id: undefined }), 401);
   for (const failure of [
     () => Response.json({ active: "true" }),
     () => Response.json({ active: true }, { status: 503 }),
@@ -326,7 +355,7 @@ test("linked MCP requires scoped access tokens, isolates cooks and preserves pub
     assert.equal(denied._meta, undefined);
   }
   assert.equal(sqlite.prepare("SELECT used FROM mise_usage").get()?.used, 0);
-  status = () => Response.json({ active: true });
+  status = () => Response.json({ active: true, account_type: "user" });
   const saved = await call("save_recipe_copy", copy, token);
   assert.ok(saved.structuredContent, JSON.stringify(saved));
   const { id, revision, recipe } = saved.structuredContent;
@@ -398,6 +427,11 @@ test("linked mode requires a dedicated client and pins discovery before using th
   Object.assign(env, { CLIENT_ID: env.MCP_CLIENT_ID });
   assert.equal((await post({})).status, 404);
   Object.assign(env, { CLIENT_ID: "website" });
+  for (const id of ["website", "plugin", " "]) {
+    Object.assign(env, { MCP_DIRECTORY_CLIENT_ID: id });
+    assert.equal((await post({})).status, 404);
+  }
+  Object.assign(env, { MCP_DIRECTORY_CLIENT_ID: undefined });
   env.ISSUER = "https://other.invalid/api/auth";
   const requests: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string) => {

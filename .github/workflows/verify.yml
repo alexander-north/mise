@@ -33,9 +33,6 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      # Chrome comes with the runner, which avoids a slow Playwright download.
-      CHROME_PATH: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,4 +43,5 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+      - run: npx --no-install playwright install --only-shell chromium
       - run: npm run test:browser

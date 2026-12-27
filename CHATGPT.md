@@ -58,7 +58,7 @@ The test signs in through Mise's website, verifies a browser cookie cannot autho
 ```
 
 3. In XAuth Operations → API connections, register a dedicated predefined client for the resource with both permissions and the exact callback supplied by the host. Enable renewal with explicit offline consent. Use the agreed client authentication method. Keep any client secret in the host's secure settings. The callback, credentials and live configuration stay out of the repository and issue tracker.
-4. Set `MCP_CLIENT_ID` to that new ID and `MISE_MCP` to `linked` on Mise. Keep `MISE_SCANS=disabled`. Copy the `assets.run_worker_first` routes from the example so `/.well-known/oauth-protected-resource/api/mcp` reaches the Worker. Missing or disabled `MISE_MCP` returns 404. `public` exposes only the two public tools. Return to `public` or `disabled` to remove private access.
+4. Set `MCP_CLIENT_ID` to that new ID and `MISE_MCP` to `linked` on Mise. If the directory has a separate registration for this resource, add its exact ID in `MCP_DIRECTORY_CLIENT_ID`. Both clients must be distinct from the website and each other. Keep `MISE_SCANS=disabled`. Copy the `assets.run_worker_first` routes from the example so `/.well-known/oauth-protected-resource/api/mcp` reaches the Worker. Missing or disabled `MISE_MCP` returns 404. `public` exposes only the two public tools. Return to `public` or `disabled` to remove private access.
 5. Confirm the public URL, discovered resource, authorization request, exchange and token audience all use the same exact HTTPS URI ending in `/api/mcp`.
 
 ## Access and data
@@ -78,9 +78,11 @@ Use PowerShell 7 and new output paths. These commands only create files locally.
 ./scripts/package-plugin.ps1 -Destination ../Mise-linked.zip -AppOrigin https://cookbook.example.com -Issuer https://auth.example.com/api/auth -ClientId example-assistant -TokenAuthMethod none
 ```
 
-The [portable MCP schema](https://agent-plugins.org/schemas/1.0.0/mcp.schema.json) excludes per-server extensions. The script adds the [OpenAI authentication declaration](https://developers.openai.com/plugins/build/plugins) when building the ZIP. Both variants include the existing Mise mark. The linked package uses mixed authentication with read and offline access as base scopes. Writes request additional consent. The script accepts `none`, `client_secret_basic` or `client_secret_post`. Match the actual registration. Never pass a secret as the client ID.
+The [portable MCP schema](https://agent-plugins.org/schemas/1.0.0/mcp.schema.json) excludes per-server extensions. The script adds the [OpenAI authentication declaration](https://developers.openai.com/plugins/build/plugins) when building the ZIP. Both variants include the existing Mise mark. The linked package uses mixed authentication with read and offline access as base scopes. Writes also require a grant containing `recipes.write`. The script accepts `none`, `client_secret_basic` or `client_secret_post`. Match the actual registration. Never pass a secret as the client ID.
 
 ## Before publication
+
+Follow the [directory checklist and walkthrough](plugins/REVIEW.md). Confirm the actual grant shown by the host. Required tool scopes determine authorization, while the host decides which permissions to request together.
 
 - On an approved HTTPS environment, verify anonymous search, the card, interactive scaling, declined consent, a separate account, concurrent edits and unchanged published snapshots. Confirm ChatGPT requests the intended scopes, renews after five minutes, and stops accessing private data immediately after withdrawal. Check Worker CPU and shared-IP throttling under real host traffic.
 - Review the five positive and three negative cases in `plugins/linked-review.json` and record a walkthrough in the real host. Complete the verified publisher, category, support, privacy and terms URLs and reviewer access. The public-only ZIP omits the private workflow review cases.

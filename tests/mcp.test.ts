@@ -311,6 +311,17 @@ test("linked MCP requires scoped access tokens, isolates cooks and preserves pub
   status = () => Response.json({ active: false });
   await call("search_my_recipes", {}, limited, 401);
   assert.equal(checked, 3);
+  // A separate directory callback has its own client and still requires a live grant.
+  const directory = jwt({ client_id: "directory", scope: "recipes.read" });
+  await call("search_my_recipes", {}, directory, 401);
+  Object.assign(env, { MCP_DIRECTORY_CLIENT_ID: "directory" });
+  await call("search_my_recipes", {}, directory, 401);
+  status = () => Response.json({ active: true });
+  await call("search_my_recipes", {}, directory);
+  await call("search_my_recipes", {}, limited);
+  await call("save_recipe_copy", copy, directory, 403);
+  await call("search_my_recipes", {}, jwt({ client_id: "unregistered" }), 401);
+  await call("search_my_recipes", {}, jwt({ client_id: undefined }), 401);
   for (const failure of [
     () => Response.json({ active: "true" }),
     () => Response.json({ active: true }, { status: 503 }),
@@ -398,6 +409,11 @@ test("linked mode requires a dedicated client and pins discovery before using th
   Object.assign(env, { CLIENT_ID: env.MCP_CLIENT_ID });
   assert.equal((await post({})).status, 404);
   Object.assign(env, { CLIENT_ID: "website" });
+  for (const id of ["website", "plugin", " "]) {
+    Object.assign(env, { MCP_DIRECTORY_CLIENT_ID: id });
+    assert.equal((await post({})).status, 404);
+  }
+  Object.assign(env, { MCP_DIRECTORY_CLIENT_ID: undefined });
   env.ISSUER = "https://other.invalid/api/auth";
   const requests: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string) => {

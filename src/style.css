@@ -622,3 +622,17 @@ summary {
     width: 21px;
   }
 }
+.mise-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-top: 2rem;
+  font-size: 0.9rem;
+}
+.mise-info a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

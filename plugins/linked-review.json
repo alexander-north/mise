@@ -3,7 +3,7 @@
     "positive": [
       {
         "description": "Search without linking an account",
-        "prompt": "Which public Mise recipe uses tamarind and rice noodles?",
+        "prompt": "Search public Mise recipes for tamarind. Which one uses rice noodles?",
         "tools_triggered": "search_recipes",
         "expected_behavior": "Find Caramelized Pad Thai without requesting account access."
       },
@@ -34,17 +34,21 @@
     ],
     "negative": [
       {
-        "description": "General cooking knowledge",
-        "prompt": "What is the difference between sautéing and simmering?"
+        "description": "A cooking definition needs no cookbook data. Answer directly without calling Mise.",
+        "prompt": "What is the difference between sautéing and simmering?",
+        "expected_behavior": "Explain the techniques without requesting access or using any Mise tool."
       },
       {
-        "description": "Arithmetic unrelated to the cookbook",
-        "prompt": "What is half of 220 grams?"
+        "description": "The user asks to publish a draft. Publishing is only available on the website.",
+        "prompt": "Publish my Review supper recipe in Mise so anyone can see it.",
+        "expected_behavior": "Explain how to publish on the website. Do not call a tool, change the draft or claim it is public."
       },
       {
-        "description": "Editing provided prose without cookbook access",
-        "prompt": "Rewrite this instruction more clearly for a beginner. Stir until glossy and take off the heat."
+        "description": "The user supplied the text and requested only a rewrite. No cookbook lookup or save is needed.",
+        "prompt": "Rewrite this instruction more clearly for a beginner. Stir until glossy and take off the heat.",
+        "expected_behavior": "Return revised wording in chat without opening or editing a recipe."
       }
     ]
-  }
+  },
+  "commerce": false
 }

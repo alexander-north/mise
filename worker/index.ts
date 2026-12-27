@@ -14,6 +14,8 @@ type Bindings = Guards & {
   MISE_SCANS?: string;
   MISE_MCP?: string;
   MCP_CLIENT_ID?: string;
+  MCP_DIRECTORY_CLIENT_ID?: string;
+  OPENAI_APPS_CHALLENGE?: string;
   DB: D1Database;
   APP_ORIGIN: string;
   ISSUER: string;
@@ -46,6 +48,16 @@ app.use("/api/*", protect);
 app.use("/auth/*", protect);
 app.route("/", mcp);
 app.route("/api", library);
+app.get("/.well-known/openai-apps-challenge", (c) => {
+  const token = c.env.OPENAI_APPS_CHALLENGE;
+  if (
+    !token ||
+    /\s/.test(token) ||
+    new URL(c.req.url).origin !== c.env.APP_ORIGIN
+  )
+    return c.notFound();
+  return c.text(token);
+});
 app.get("/api/schema/v1", (c) => c.json(z.toJSONSchema(schema)));
 app.get("/api/health", async (c) => {
   await c.env.DB.prepare("SELECT slug FROM publications LIMIT 0").all();

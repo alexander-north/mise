@@ -16,6 +16,10 @@ export function linked(env: Env["Bindings"]) {
     env.MISE_MCP !== "linked" ||
     !env.MCP_CLIENT_ID?.trim() ||
     env.MCP_CLIENT_ID === env.CLIENT_ID ||
+    (env.MCP_DIRECTORY_CLIENT_ID !== undefined &&
+      (!env.MCP_DIRECTORY_CLIENT_ID.trim() ||
+        env.MCP_DIRECTORY_CLIENT_ID === env.CLIENT_ID ||
+        env.MCP_DIRECTORY_CLIENT_ID === env.MCP_CLIENT_ID)) ||
     !URL.canParse(env.APP_ORIGIN) ||
     !URL.canParse(env.ISSUER)
   )
@@ -102,7 +106,9 @@ export async function account(
       !claims?.sub ||
       !claims.jti ||
       claims.aud !== resource ||
-      claims.client_id !== env.MCP_CLIENT_ID ||
+      typeof claims.client_id !== "string" ||
+      (claims.client_id !== env.MCP_CLIENT_ID &&
+        claims.client_id !== env.MCP_DIRECTORY_CLIENT_ID) ||
       typeof claims.scope !== "string" ||
       !Number.isSafeInteger(claims.iat) ||
       !Number.isSafeInteger(claims.exp) ||

@@ -267,6 +267,14 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
     return result.structuredContent;
   };
   await call(null, "search_my_recipes", {}, 401);
+  const hits = await call(null, "search_recipes", { query: "tamarind" });
+  assert.ok(hits.cards.some((card) => card.slug === "mise004"));
+  const scaled = await call(null, "preview_recipe", {
+    id: "mise004",
+    onHand: { ingredient: "noodles", amount: 115, unit: "g" },
+  });
+  assert.equal(scaled.recipe.ingredients[0].amount, 115);
+  assert.equal(scaled.recipe.ingredients[2].amount.toFixed(2), "70.57");
   assert.equal(
     (await call(null, "preview_recipe", { id: "mise004" })).recipe
       .ingredients[0].amount,
@@ -274,11 +282,29 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
   );
   const limited = await connect(read);
   assert.deepEqual((await call(limited, "search_my_recipes")).cards, []);
-  const copy = { id: "mise004", from: "public", revision: 1, multiplier: 0.5 };
+  const copy = {
+    id: "mise004",
+    from: "public",
+    revision: 1,
+    multiplier: 0.5,
+    title: "Review noodles",
+  };
   await call(limited, "save_recipe_copy", copy, 403);
   const full = await connect(both);
   await call(limited, "search_my_recipes", {}, 401);
   const saved = await call(full, "save_recipe_copy", copy);
+  const mine = await call(full, "search_my_recipes", {
+    query: "Review noodles",
+  });
+  assert.deepEqual(
+    mine.cards.map((card) => card.id),
+    [saved.id],
+  );
+  const doubled = await call(full, "preview_my_recipe", {
+    id: saved.id,
+    multiplier: 2,
+  });
+  assert.equal(doubled.recipe.ingredients[0].amount, 220);
   const open = async () => (await web("/api/drafts/" + saved.id)).json();
   assert.equal((await open()).draft.ingredients[0].amount, 110);
   const renewed = await exchange({
@@ -290,10 +316,11 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
   const edit = {
     id: saved.id,
     revision: saved.revision,
-    changes: { title: "Weeknight noodles" },
+    changes: { title: "Review supper" },
   };
   await call(renewed, "update_recipe", edit);
-  assert.equal((await open()).draft.title, "Weeknight noodles");
+  assert.equal((await open()).draft.title, "Review supper");
+  assert.equal((await open()).draft.ingredients[0].amount, 110);
   const publicPreview = await call(null, "preview_recipe", { id: "mise004" });
   assert.equal(publicPreview.recipe.ingredients[0].amount, 220);
   const webEdit = await request("/api/drafts/" + saved.id, {

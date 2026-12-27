@@ -6,6 +6,29 @@ import { capacity } from "../worker/capture.ts";
 import { readFileSync } from "node:fs";
 import { checkConfig } from "../scripts/check-config.ts";
 const origin = "https://mise.invalid";
+test("OpenAI challenge is exact plain text on the configured origin only", async () => {
+  const path = "/.well-known/openai-apps-challenge";
+  const token = "opaque.test-challenge";
+  const env = { APP_ORIGIN: origin, OPENAI_APPS_CHALLENGE: token };
+  const config = JSON.parse(readFileSync("wrangler.example.jsonc", "utf8"));
+  Object.assign(config.vars, env);
+  checkConfig(config);
+  config.assets.run_worker_first = ["/api/*", "/auth/*"];
+  assert.throws(() => checkConfig(config), /challenge/);
+  const response = await app.request(origin + path, {}, env);
+  assert.match(response.headers.get("content-type")!, /^text\/plain/);
+  assert.equal(await response.text(), token);
+  for (const changed of [
+    { APP_ORIGIN: "https://other.invalid" },
+    { OPENAI_APPS_CHALLENGE: undefined },
+    { OPENAI_APPS_CHALLENGE: token + "\n" },
+  ]) {
+    assert.equal(
+      (await app.request(origin + path, {}, { ...env, ...changed })).status,
+      404,
+    );
+  }
+});
 const request = (
   path: string,
   method: string,

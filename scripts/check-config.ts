@@ -6,6 +6,7 @@ type Rule = {
   simple: { period: number; limit: number };
 };
 type Config = {
+  assets?: { run_worker_first?: string[] | boolean };
   limits?: { cpu_ms: number };
   workers_dev?: boolean;
   vars?: Record<string, string>;
@@ -20,6 +21,21 @@ export function checkConfig(config: Config) {
     readFileSync("wrangler.example.jsonc", "utf8"),
   );
   const limits = config.ratelimits ?? [];
+  const mode = config.vars?.MISE_MCP ?? "disabled";
+  const routes = config.assets?.run_worker_first;
+  if (
+    !["disabled", "public", "linked"].includes(mode) ||
+    (mode !== "disabled" &&
+      routes !== true &&
+      (!Array.isArray(routes) ||
+        !routes.includes("/api/*") ||
+        (mode === "linked" &&
+          !routes.includes("/.well-known/oauth-protected-resource/api/mcp"))))
+  ) {
+    throw Error(
+      "Check MISE_MCP and the Worker routes in wrangler.example.jsonc.",
+    );
+  }
   if (
     config.vars?.MISE_SCANS !== "disabled" ||
     config.workers_dev !== false ||

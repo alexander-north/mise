@@ -7,9 +7,13 @@ import { schema } from "../src/recipe.ts";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createAuthClient } from "./xauth/index.ts";
-import { readRecipe, limit } from "../src/import.ts";
+import { saveDraft } from "./drafts.ts";
+import { mcp } from "./mcp.ts";
+import { limit } from "../src/import.ts";
 type Bindings = Guards & {
   MISE_SCANS?: string;
+  MISE_MCP?: string;
+  MCP_CLIENT_ID?: string;
   DB: D1Database;
   APP_ORIGIN: string;
   ISSUER: string;
@@ -22,7 +26,11 @@ type Bindings = Guards & {
 };
 export type Env = {
   Bindings: Bindings;
-  Variables: { owner: string; name: string };
+  Variables: {
+    owner: string;
+    name: string;
+    mcpError?: { status: 401 | 403 | 503; challenge?: string };
+  };
 };
 const app = new Hono<Env>();
 app.use("*", async (c, next) => {
@@ -36,6 +44,7 @@ app.onError((_e, c) =>
 );
 app.use("/api/*", protect);
 app.use("/auth/*", protect);
+app.route("/", mcp);
 app.route("/api", library);
 app.get("/api/schema/v1", (c) => c.json(z.toJSONSchema(schema)));
 app.get("/api/health", async (c) => {
@@ -194,38 +203,13 @@ app.use(
 app.put("/api/drafts/:id", budget, async (c) => {
   if (c.req.header("Content-Type")?.split(";")[0] !== "application/json")
     return c.json({ error: "Expected JSON." }, 415);
-  const parsed = readRecipe(await c.req.text());
-  if (!parsed.ok) return c.json({ error: parsed.errors.join(" ") }, 400);
-  const doc = JSON.stringify(parsed.recipe);
-  if (new TextEncoder().encode(doc).length > limit)
-    return c.json({ error: "Formatted recipe exceeds 128 KiB." }, 413);
-  const owner = c.get("owner");
-  if (c.req.param("id") === "new") {
-    const id = shortId();
-    const result = await c.env.DB.prepare(
-      "INSERT INTO recipes(id,owner_id,draft) SELECT ?,?,? WHERE (SELECT count(*) FROM recipes WHERE owner_id=?)<100",
-    )
-      .bind(id, owner, doc, owner)
-      .run();
-    if (!result.meta.changes)
-      return c.json({ error: "Your notebook is full (100 recipes)." }, 409);
-    return c.json({ id, revision: 1 }, 201);
-  }
-  const id = c.req.param("id");
-  const revision = Number(c.req.header("If-Match"));
-  if (!Number.isSafeInteger(revision) || revision < 1)
-    return c.json({ error: "A revision is required." }, 400);
-  const result = await c.env.DB.prepare(
-    "UPDATE recipes SET draft=?, revision=revision+1,updated_at=unixepoch() WHERE id=? AND owner_id=? AND revision=?",
-  )
-    .bind(doc, id, owner, revision)
-    .run();
-  if (!result.meta.changes)
-    return c.json(
-      { error: "Draft unavailable or changed. Reopen it before saving." },
-      409,
-    );
-  return c.json({ id, revision: revision + 1 });
+  return saveDraft(
+    c,
+    c.get("owner"),
+    c.req.param("id"),
+    Number(c.req.header("If-Match")),
+    await c.req.text(),
+  );
 });
 app.post("/api/drafts/:id/publish", budget, async (c) => {
   const revision = Number(c.req.header("If-Match"));

@@ -10,7 +10,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/api/*",
-      "/auth/*"
+      "/auth/*",
+      "/.well-known/oauth-protected-resource/api/mcp"
     ]
   },
   "d1_databases": [
@@ -21,7 +22,8 @@
     }
   ],
   "vars": {
-    "MISE_SCANS": "disabled"
+    "MISE_SCANS": "disabled",
+    "MISE_MCP": "disabled"
   },
   "limits": {
     "cpu_ms": 30

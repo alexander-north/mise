@@ -35,9 +35,19 @@ export const protect: MiddlewareHandler<Env> = async (c, next) => {
   const auth = path.startsWith("/auth/");
   const bucket = auth
     ? "MISE_AUTH"
-    : c.req.method === "GET" || c.req.method === "HEAD"
+    : path === "/api/mcp" || c.req.method === "GET" || c.req.method === "HEAD"
       ? "MISE_READ"
       : "MISE_WRITE";
+  const denied = await trafficLimit(c, bucket);
+  if (denied) return denied;
+  await next();
+};
+
+// Every MCP envelope consumes a read. Mutating tools also use the write pool.
+export async function trafficLimit(
+  c: Context<Env>,
+  bucket: "MISE_AUTH" | "MISE_READ" | "MISE_WRITE",
+) {
   const denied = await admit(
     c,
     bucket,
@@ -45,10 +55,8 @@ export const protect: MiddlewareHandler<Env> = async (c, next) => {
   );
   if (denied) return denied;
   // Separate pools so a busy public library cannot exhaust the write pool.
-  const busy = await admit(c, "MISE_TOTAL", bucket);
-  if (busy) return busy;
-  await next();
-};
+  return admit(c, "MISE_TOTAL", bucket);
+}
 
 export async function accountLimit(c: Context<Env>, owner: string) {
   const digest = await crypto.subtle.digest(

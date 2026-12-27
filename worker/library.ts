@@ -31,16 +31,27 @@ async function shelf(c: Context<Env>, reader = "") {
   const offset = Number(c.req.query("offset") ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0)
     return c.json({ error: "Invalid offset" }, 400);
+  return c.json(await searchShelf(c.env.DB, q, offset, author, reader));
+}
+
+export async function searchShelf(
+  db: D1Database,
+  q: string,
+  offset: number,
+  author = "",
+  reader = "",
+) {
   // D1 caps LIKE patterns at 50 bytes. instr has no wildcards to escape.
-  const rows = await c.env.DB.prepare(
-    `SELECT slug,COALESCE(a.display_name,p.byline) AS byline,a.public_id AS authorId,a.demo AS demo,json_extract(document,'$.title') AS title,
+  const rows = await db
+    .prepare(
+      `SELECT slug,COALESCE(a.display_name,p.byline) AS byline,a.public_id AS authorId,a.demo AS demo,json_extract(document,'$.title') AS title,
  substr(json_extract(document,'$.description'),1,200) AS description,
  json_array_length(document,'$.steps') AS steps,
  (SELECT count(*) FROM hearts h WHERE h.recipe_key=p.recipe_id) AS hearts
  FROM publications p JOIN recipes r ON r.id=p.recipe_id JOIN public_authors a ON a.owner_id=r.owner_id WHERE p.visible=1 AND (?='' OR a.public_id=?)
  AND (?='' OR instr(lower(json_extract(document,'$.title')),lower(?)) OR instr(lower(json_extract(document,'$.description')),lower(?)))
  AND (?='' OR EXISTS (SELECT 1 FROM hearts mine WHERE mine.recipe_key=p.recipe_id AND mine.reader=?)) ORDER BY published_at DESC,slug LIMIT 51 OFFSET ?`,
-  )
+    )
     .bind(author, author, q, q, q, reader, reader, offset)
     .all();
   const cards = rows.results.slice(0, 50);
@@ -48,9 +59,10 @@ async function shelf(c: Context<Env>, reader = "") {
     .toLowerCase()
     .includes(q.toLowerCase());
   if (!offset && found && (!author || author === "mise")) {
-    const hearts = await c.env.DB.prepare(
-      "SELECT count(*) AS n,count(CASE WHEN reader=? THEN 1 END) AS own FROM hearts WHERE recipe_key=?",
-    )
+    const hearts = await db
+      .prepare(
+        "SELECT count(*) AS n,count(CASE WHEN reader=? THEN 1 END) AS own FROM hearts WHERE recipe_key=?",
+      )
       .bind(reader, demoId)
       .first<{ n: number; own: number }>();
     if (!reader || hearts?.own)
@@ -65,7 +77,7 @@ async function shelf(c: Context<Env>, reader = "") {
         hearts: hearts?.n ?? 0,
       });
   }
-  return c.json({ cards, more: rows.results.length > 50 });
+  return { cards, more: rows.results.length > 50 };
 }
 
 library.use(

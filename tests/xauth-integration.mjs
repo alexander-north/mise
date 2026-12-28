@@ -4,7 +4,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
-import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import * as oauth from "oauth4webapi";
 import { readdirSync, readFileSync } from "node:fs";
@@ -361,25 +360,26 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
   assert.equal(reopened.recipe.title, "Edited on the website");
   assert.equal(reopened.revision, 3);
 
-  // Rehearse a fresh directory login and the review sequence alongside the
-  // signed-in cook. Use the issuer's own password implementation and fixture.
-  const requireIssuer = createRequire(resolve(root, "package.json"));
-  const { hashPassword } = await import(
-    pathToFileURL(requireIssuer.resolve("better-auth/crypto")).href
-  );
+  // Provision the demo through the same dashboard used by operators.
   const password = randomBytes(32).toString("base64url");
   const username = "sample";
   config.INTERACTIVE = { limit: async () => ({ success: true }) };
-  config.REVIEWER_ACCESS = JSON.stringify({
-    subject: "reviewer_" + randomBytes(16).toString("hex"),
-    username,
-    passwordHash: await hashPassword(password),
-    clientId: directory.client_id,
-    websiteClientId: site.client_id,
-    resource,
-    redirectUri: directoryRedirect,
-    scopes: [read, "recipes.write", "offline_access"],
+  config.REVIEWER_ACCESS = "managed";
+  const created = await send("/admin", {
+    method: "POST",
+    headers,
+    body: new URLSearchParams({
+      action: "reviewer-create",
+      client: directory.client_id,
+      resource,
+      redirect: directoryRedirect,
+      scope: both,
+      offline: "1",
+      username,
+      reviewPassword: password,
+    }),
   });
+  assert.equal(created.status, 303);
   async function approveSample(url) {
     const start = await send(url);
     const location = new URL(start.headers.get("location"), ORIGIN);
@@ -416,20 +416,13 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
   const sampleDraft = await call(sample, "save_recipe_copy", copy);
   assert.notEqual(sampleDraft.id, saved.id);
   assert.equal(sampleDraft.recipe.ingredients[0].amount, 110);
-  await call(renewed, "preview_my_recipe", { id: sampleDraft.id }, 200, true);
 
-  // Import through the dashboard, then remove the legacy policy. The existing
-  // grant must still identify the same owner before any refresh or new login.
-  const imported = await send("/admin", {
-    method: "POST",
-    headers,
-    body: new URLSearchParams({ action: "reviewer-import" }),
-  });
-  assert.equal(imported.status, 303);
-  config.REVIEWER_ACCESS = "managed";
-  const afterImport = await call(sample, "search_my_recipes");
-  assert.deepEqual(afterImport.cards.map((card) => card.id), [sampleDraft.id]);
-  await call(sample, "preview_my_recipe", { id: saved.id }, 200, true);
+  // The directory connection sees only its own drafts, even with a signed-in cook.
+  const owned = await call(sample, "search_my_recipes");
+  assert.deepEqual(
+    owned.cards.map((card) => card.id),
+    [sampleDraft.id],
+  );
   await call(renewed, "preview_my_recipe", { id: sampleDraft.id }, 200, true);
   assert.equal((await web("/api/drafts/" + sampleDraft.id)).status, 404);
   assert.equal((await open()).draft.title, "Edited on the website");

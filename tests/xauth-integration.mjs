@@ -384,8 +384,12 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
     const start = await send(url);
     const location = new URL(start.headers.get("location"), ORIGIN);
     const page = await (await send(location)).text();
-    assert.ok(page.includes("Use the sample reviewer account"), "sample login offered");
-    const review = new URL("/review" + location.search, ORIGIN);
+    // Follow the issuer's signed link regardless of the demo account label.
+    const href = page.match(/<a\b[^>]*\shref="(\/review\?[^"]+)"/i)?.[1];
+    assert.ok(href, "demo sign-in link offered");
+    const review = new URL(href.replaceAll("&amp;", "&"), ORIGIN);
+    assert.equal(review.origin, ORIGIN);
+    assert.equal(review.pathname, "/review");
     const form = await (await send(review)).text();
     const proof = form.match(/data-proof="([^"]+)"/)?.[1];
     assert.ok(proof);
@@ -413,6 +417,23 @@ test("XAuth → Mise: website identity, stepped consent, token rotation and with
   assert.notEqual(sampleDraft.id, saved.id);
   assert.equal(sampleDraft.recipe.ingredients[0].amount, 110);
   await call(renewed, "preview_my_recipe", { id: sampleDraft.id }, 200, true);
+
+  // Import through the dashboard, then remove the legacy policy. The existing
+  // grant must still identify the same owner before any refresh or new login.
+  const imported = await send("/admin", {
+    method: "POST",
+    headers,
+    body: new URLSearchParams({ action: "reviewer-import" }),
+  });
+  assert.equal(imported.status, 303);
+  config.REVIEWER_ACCESS = "managed";
+  const afterImport = await call(sample, "search_my_recipes");
+  assert.deepEqual(afterImport.cards.map((card) => card.id), [sampleDraft.id]);
+  await call(sample, "preview_my_recipe", { id: saved.id }, 200, true);
+  await call(renewed, "preview_my_recipe", { id: sampleDraft.id }, 200, true);
+  assert.equal((await web("/api/drafts/" + sampleDraft.id)).status, 404);
+  assert.equal((await open()).draft.title, "Edited on the website");
+
   const rotated = await exchange(
     { grant_type: "refresh_token", refresh_token: sample.refresh_token },
     directory,

@@ -99,6 +99,12 @@ function isTransaction(value: unknown): value is Transaction {
   );
 }
 
+// XAuth reserves this entire namespace for delegated API access. Apply the
+// same rule before local enrollment and on every existing website session.
+export function isWebsiteSubject(sub: unknown): sub is string {
+  return typeof sub === "string" && sub.length <= 255 && sub.trim().length > 0 && !sub.startsWith("reviewer_");
+}
+
 function profileClaim(value: unknown): string | undefined {
   return typeof value === "string" && value.length <= 255 ? value : undefined;
 }
@@ -138,7 +144,7 @@ export function createAuthClient(env: AuthEnvironment, options: AuthOptions = {}
   async function getSession(request: Request): Promise<Session | undefined> {
     if (new URL(request.url).origin !== origin.origin) return undefined;
     const session = await codec.open(sessionCookie, readCookie(request, sessionCookie));
-    if (!freshRecord(session) || typeof session.sub !== "string" || typeof session.issuer !== "string") {
+    if (!freshRecord(session) || session.issuer !== issuer.href || !isWebsiteSubject(session.sub)) {
       return undefined;
     }
     return {
@@ -214,7 +220,7 @@ export function createAuthClient(env: AuthEnvironment, options: AuthOptions = {}
       });
       await oauth.validateApplicationLevelSignature(server, tokenResponse, fetchOptions);
       const claims = oauth.getValidatedIdTokenClaims(tokens);
-      if (!claims || !claims.sub || claims.sub.length > 255) throw new Error("Invalid identity");
+      if (!claims || claims.iss !== issuer.href || !isWebsiteSubject(claims.sub)) throw new Error("Invalid identity");
 
       const session: Session = {
         issuer: claims.iss,
